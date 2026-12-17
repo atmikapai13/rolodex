@@ -13,6 +13,7 @@ const CHAR_PX = 19 // rough width of one bold character at scale 1 (28px font)
 const TOP_Y = 44 // px from the top: the selected year sits here, level with the first line of the notes
 // phone layout (narrow screens): the wheel is a horizontal bowl along the top of the screen, the notes below it
 const PHONE_QUERY = '(max-width: 700px)'
+const PHONE_LIFT = 34 // px the selected year sits below the arc, so wide labels like "4930 BCE" don't touch the years beside it
 const PHONE_TOP = 96 // px from the top of the strip to the selected year's center, before that drop
 const PHONE_FIRST = 32 // degrees around the arch from the selected year to the card beside it
 const PHONE_STEP = 19 // degrees between the cards after that
@@ -202,6 +203,14 @@ export default function YearRolodex({
       }
     }
   }, [items, indexOf])
+
+  // every year that has a note is on the wheel from the start: reveal back to the oldest one
+  // (the selection stays put while the older years are added)
+  useEffect(() => {
+    if (!entryYears?.size) return
+    const earliest = Math.min(...entryYears)
+    if (earliest < startRef.current) setStart(startFor(earliest))
+  }, [entryYears])
 
   // dig further back: reveals about twice what's showing, down to 10,000 BC
   const growStart = (from) =>
@@ -417,7 +426,7 @@ export default function YearRolodex({
       const ad = Math.abs(d)
       const t = (Math.min(ad < 1 ? ad * PHONE_FIRST : PHONE_FIRST + (ad - 1) * PHONE_STEP, PHONE_MAX) * Math.PI) / 180
       x = -Math.sign(d) * (vw / 2 - 22) * Math.sin(t)
-      y = -PHONE_DROP * (1 - Math.cos(t)) // the other years rise away from the selected one
+      y = -PHONE_DROP * (1 - Math.cos(t)) + PHONE_LIFT * Math.max(0, 1 - ad) // the selected year sits below the arc, clear of its neighbors
     } else {
       const a = (d * STEP * Math.PI) / 180
       x = -ARC_RX * (1 - Math.cos(a))

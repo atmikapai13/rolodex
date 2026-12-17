@@ -21,30 +21,6 @@ export default function Home() {
     localStorage.getItem(VIEW_KEY) === 'timeline' ? 'timeline' : 'rolodex',
   )
 
-  // phone: while a note is being typed (keyboard up), the wheel is hidden entirely
-  const [typing, setTyping] = useState(false)
-  useEffect(() => {
-    let timer
-    const inNotes = (el) => el?.closest?.('.home__panel') && el.matches('textarea, input')
-    const onIn = (e) => {
-      if (!inNotes(e.target)) return
-      clearTimeout(timer)
-      setTyping(true)
-    }
-    const onOut = () => {
-      // wait a beat so tapping Save/Cancel isn't missed because the layout shifted under the finger
-      clearTimeout(timer)
-      timer = setTimeout(() => setTyping(inNotes(document.activeElement)), 350)
-    }
-    document.addEventListener('focusin', onIn)
-    document.addEventListener('focusout', onOut)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener('focusin', onIn)
-      document.removeEventListener('focusout', onOut)
-    }
-  }, [])
-
   useEffect(() => {
     listEntryYears()
       .then((years) => {
@@ -77,7 +53,7 @@ export default function Home() {
   }
 
   return (
-    <div className={`home home--${view}${typing ? ' is-typing' : ''}`}>
+    <div className={`home home--${view}`}>
       <ViewToggle view={view} onChange={changeView} />
       {view === 'timeline' && (
         <YearTimeline years={sortedYears} selected={shownYear} onSelect={setYear} />

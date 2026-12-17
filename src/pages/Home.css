@@ -20,7 +20,6 @@
 @media (max-width: 700px) {
   .home--rolodex { flex-direction: column; }
   .home--rolodex > .year-rolodex { flex: none; }
-  .home.is-typing > .year-rolodex { display: none; }
   /* entries scroll in their own area; they fade out at the top (under the wheel) and bottom (above the switch) */
   .home--rolodex > .home__panel {
     -webkit-overflow-scrolling: touch;

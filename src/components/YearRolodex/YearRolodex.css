@@ -83,7 +83,7 @@
 }
 
 /* phone: the wheel is a horizontal bowl along the top of the screen */
-.year-rolodex.is-phone { width: 100%; height: calc(158px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); box-sizing: border-box; }
+.year-rolodex.is-phone { width: 100%; height: calc(172px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); box-sizing: border-box; }
 .year-rolodex.is-phone .year-rolodex__viewport {
   width: 100%;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
