@@ -11,6 +11,14 @@ const WHEEL_TRIGGER = 40 // wheel px (summed over a burst) needed to start a spi
 const FLICK_VEL = 0.006 // steps/ms drag speed that counts as a flick
 const CHAR_PX = 19 // rough width of one bold character at scale 1 (28px font)
 const TOP_Y = 44 // px from the top: the selected year sits here, level with the first line of the notes
+// phone layout (narrow screens): the wheel is a horizontal arc along the bottom of the screen
+const PHONE_QUERY = '(max-width: 700px)'
+const PHONE_TOP = 46 // px from the top of the strip to the selected year's center
+const PHONE_FIRST = 32 // degrees around the arch from the selected year to the card beside it
+const PHONE_STEP = 19 // degrees between the cards after that
+const PHONE_MAX = 104 // past this the cards stack up at the foot of the arch
+const PHONE_DROP = 150 // how far the oval's outer cards drop below the selected year
+const PHONE_BOOST = 0.6 // selected-year zoom on a phone (smaller than desktop so more years fit)
 const RIGHT_ROOM = 100 // px right of the selected card's center line
 const POINTS_KEY = 'rolodex:points' // deep-time moments you've typed in (remembered on this device)
 
@@ -70,6 +78,10 @@ export default function YearRolodex({
 
   const [pos, setPos] = useState(() => indexOf.get(initialYear) ?? n - 1) // fractional index at center
   const [height, setHeight] = useState(800)
+  const [vw, setVw] = useState(390) // the wheel's width (phone layout)
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE_QUERY).matches)
+  const phoneRef = useRef(phone)
+  phoneRef.current = phone
   const [editing, setEditing] = useState(null) // text while typing a year, else null
   const viewportRef = useRef(null)
   const posRef = useRef(pos)
@@ -96,20 +108,32 @@ export default function YearRolodex({
   editingRef.current = editing !== null
   onChangeRef.current = onChange
 
-  // fit the arc to the viewport height
+  // switch layouts when the window crosses the phone breakpoint
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE_QUERY)
+    const onChange = () => setPhone(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  // fit the arc to the viewport
   useLayoutEffect(() => {
     const el = viewportRef.current
-    const update = () => setHeight(el.clientHeight)
+    const update = () => {
+      setHeight(el.clientHeight)
+      setVw(el.clientWidth)
+    }
     update()
     const ro = new ResizeObserver(update)
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
 
-  // half an arc: the selected year is at the top and earlier years curve away below it
+  // Desktop: half an arc, the selected year at the top and earlier years curving away below it.
+  // Phone: a horizontal arc, the selected year at top center, earlier years to the left, later to the right.
   const ARC_R = Math.max(height - TOP_Y - 24, 200) / Math.sin((MAX_ANGLE * Math.PI) / 180)
   const STEP = (Math.asin(Math.min(ITEM_H / ARC_R, 1)) * 180) / Math.PI
-  const VISIBLE = Math.ceil(MAX_ANGLE / STEP) + 1
+  const VISIBLE = phone ? Math.ceil((PHONE_MAX - PHONE_FIRST) / PHONE_STEP) + 1 : Math.ceil(MAX_ANGLE / STEP) + 1
   const ARC_RX = ARC_BOW / (1 - Math.cos((MAX_ANGLE * Math.PI) / 180)) // horizontal radius that gives exactly ARC_BOW
   // x of the selected card's center line; outer cards curve left from here
   const anchor = ARC_BOW + 40
@@ -306,20 +330,22 @@ export default function YearRolodex({
     stop()
     spinRef.current = false
     e.currentTarget.setPointerCapture(e.pointerId)
-    drag.current = { y: e.clientY, t: performance.now(), v: 0, moved: false }
+    drag.current = { y: phone ? e.clientX : e.clientY, t: performance.now(), v: 0, moved: false }
   }
 
   const onPointerMove = (e) => {
     const d = drag.current
     if (!d) return
     const now = performance.now()
-    const dy = e.clientY - d.y
+    const dy = (phone ? e.clientX : e.clientY) - d.y
     if (Math.abs(dy) > 2) d.moved = true
     const dt = Math.max(now - d.t, 1)
-    d.v = 0.8 * d.v + 0.2 * (dy / PX_PER_STEP / dt) // steps per ms (drag down = later)
-    d.y = e.clientY
+    // steps moved: dragging down = later years (desktop); dragging left = later years (phone)
+    const steps = (phone ? -dy : dy) / (phone ? 48 : PX_PER_STEP)
+    d.v = 0.8 * d.v + 0.2 * (steps / dt) // steps per ms
+    d.y = phone ? e.clientX : e.clientY
     d.t = now
-    setPosition(posRef.current + dy / PX_PER_STEP)
+    setPosition(posRef.current + steps)
   }
 
   const onPointerUp = (e) => {
@@ -341,8 +367,8 @@ export default function YearRolodex({
   }
 
   const onKeyDown = (e) => {
-    if (e.key === 'ArrowUp') goTo(Math.round(posRef.current) + 1)
-    else if (e.key === 'ArrowDown') goTo(Math.round(posRef.current) - 1)
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') goTo(Math.round(posRef.current) + 1)
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') goTo(Math.round(posRef.current) - 1)
     else if (e.key === ' ' || e.key === 'Enter') spin(1)
     else return
     e.preventDefault()
@@ -359,12 +385,15 @@ export default function YearRolodex({
         if (!spinRef.current) cooldownRef.current = now + 300
         return
       }
-      const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
+      const mode = e.deltaMode === 1 ? 16 : 1
+      // phone layout: swiping left (or scrolling down) = later years; desktop: scrolling up = later
+      const sideways = phoneRef.current && Math.abs(e.deltaX) > Math.abs(e.deltaY)
+      const px = sideways ? -e.deltaX * mode : e.deltaY * mode
       const acc = wheelAcc.current
       acc.sum = now - acc.t > 150 ? px : acc.sum + px
       acc.t = now
       if (Math.abs(acc.sum) >= WHEEL_TRIGGER) {
-        spin(-Math.sign(acc.sum)) // scroll up = later years
+        spin(-Math.sign(acc.sum))
         acc.sum = 0
       }
     }
@@ -379,20 +408,33 @@ export default function YearRolodex({
     const value = items[i]
     const d = pos - i // later years sit above the selected one
     const active = i === selectedIndex
-    const a = (d * STEP * Math.PI) / 180
-    const x = -ARC_RX * (1 - Math.cos(a)) // bows left, away from the selected card
-    const y = ARC_R * Math.sin(a)
+    // desktop: bows left and down from the selected card.
+    // phone: along a flat oval; earlier years go left, later years right, both curving down.
+    let x, y
+    if (phone) {
+      // a semi-ellipse: the legs curve in toward the bottom like an archway
+      const ad = Math.abs(d)
+      const t = (Math.min(ad < 1 ? ad * PHONE_FIRST : PHONE_FIRST + (ad - 1) * PHONE_STEP, PHONE_MAX) * Math.PI) / 180
+      x = -Math.sign(d) * (vw / 2 - 22) * Math.sin(t)
+      y = PHONE_DROP * (1 - Math.cos(t))
+    } else {
+      const a = (d * STEP * Math.PI) / 180
+      x = -ARC_RX * (1 - Math.cos(a))
+      y = ARC_R * Math.sin(a)
+    }
     const near = Math.max(0, 1 - Math.abs(d)) // 1 at the selected card, 0 one step away
     const { main, sub } = formatTime(value)
     // long labels ("298,000 BCE", "4.3 billion") shrink so they never run past the wheel's edge
-    const maxScale = (2 * RIGHT_ROOM - 16) / (main.length * CHAR_PX)
-    const scale = Math.min(Math.max(0.55, 1.05 - 0.3 * (Math.abs(d) - 1)) + SELECTED_BOOST * near, maxScale)
+    const maxScale = ((phone ? vw * 0.8 : 2 * RIGHT_ROOM - 16)) / (main.length * CHAR_PX)
+    const side = phone ? Math.max(0.5, 0.74 - 0.1 * (Math.abs(d) - 1)) : Math.max(0.55, 1.05 - 0.3 * (Math.abs(d) - 1))
+    const scale = Math.min(side + (phone ? PHONE_BOOST : SELECTED_BOOST) * near, maxScale)
     const style = {
       height: ITEM_H,
-      top: TOP_Y,
+      top: phone ? PHONE_TOP : TOP_Y,
       marginTop: -ITEM_H / 2,
-      opacity: Math.max(0.15, 1 - Math.abs(d) / (VISIBLE + 1)),
-      left: anchor,
+      // phone: the last cards at the foot of the arch fade out completely
+      opacity: phone ? Math.max(0, Math.min(1, (4.4 - Math.abs(d)) / 2.6)) : Math.max(0.15, 1 - Math.abs(d) / (VISIBLE + 1)),
+      left: phone ? vw / 2 : anchor,
       transform: `translate(${x}px, ${y}px) translateX(-50%) scale(${scale})`,
     }
 
@@ -407,7 +449,7 @@ export default function YearRolodex({
             ...style,
             transform: `translate(${x}px, ${y}px) translateX(-50%) scale(${Math.min(
               scale,
-              (2 * RIGHT_ROOM - 16) / (Math.max(editing.length, 4) * CHAR_PX),
+              (phone ? vw * 0.8 : 2 * RIGHT_ROOM - 16) / (Math.max(editing.length, 4) * CHAR_PX),
             )})`,
           }}
         >
@@ -451,11 +493,11 @@ export default function YearRolodex({
   }
 
   return (
-    <div className="year-rolodex">
+    <div className={`year-rolodex${phone ? ' is-phone' : ''}`}>
       <div
         ref={viewportRef}
         className="year-rolodex__viewport"
-        style={{ width }}
+        style={phone ? undefined : { width }}
         tabIndex={0}
         role="slider"
         aria-label="Year"

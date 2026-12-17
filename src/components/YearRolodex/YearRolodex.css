@@ -81,3 +81,11 @@
   letter-spacing: 0.04em;
   margin-top: 2px;
 }
+
+/* phone: the wheel is a horizontal arc along the bottom of the screen */
+.year-rolodex.is-phone { width: 100%; height: 235px; padding-bottom: env(safe-area-inset-bottom); }
+.year-rolodex.is-phone .year-rolodex__viewport {
+  width: 100%;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}

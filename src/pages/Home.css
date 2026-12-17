@@ -16,9 +16,20 @@
   overflow-y: auto;
 }
 
-/* phone: wheel on top, notes below */
+/* phone: notes on top (from the top corner), the wheel as an arc along the bottom */
 @media (max-width: 700px) {
   .home--rolodex { flex-direction: column; }
-  .home--rolodex > .year-rolodex { flex: none; height: 42%; }
-  .year-panel { padding: 1.25rem 1.25rem 3rem; }
+  .home--rolodex > .home__panel { order: 1; }
+  .home--rolodex > .year-rolodex { order: 2; flex: none; }
+  .home.is-typing > .year-rolodex { display: none; }
+  /* entries scroll in their own area; they fade out at the top (under the switch) and bottom (above the wheel) */
+  .home--rolodex > .home__panel {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 34px, #000 calc(100% - 34px), transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0, #000 34px, #000 calc(100% - 34px), transparent 100%);
+  }
+  .year-panel { padding: 3.25rem 1.25rem 2rem; } /* starts on the line below the view switch */
+  /* the timeline starts below the view switch */
+  .home--timeline .timeline { padding-top: 3.25rem; }
 }
