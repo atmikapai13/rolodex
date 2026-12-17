@@ -1,0 +1,83 @@
+.year-rolodex {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  height: 100%;
+}
+
+.year-rolodex__viewport {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+  /* the arc runs downward from the top, so only the bottom fades out */
+  -webkit-mask-image: linear-gradient(#000 70%, transparent);
+  mask-image: linear-gradient(#000 70%, transparent);
+}
+
+.year-rolodex__viewport:active { cursor: grabbing; }
+.year-rolodex__viewport:focus-visible { outline: 2px solid #3b82f6; outline-offset: 4px; }
+
+.year-rolodex__drum {
+  position: absolute;
+  inset: 0;
+}
+
+.year-rolodex__item {
+  position: absolute;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+  white-space: nowrap;
+  transform-origin: center;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 1.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #6b7280;
+  cursor: inherit;
+}
+
+.year-rolodex__item.is-active {
+  color: #111827;
+  font-weight: 700;
+}
+
+
+
+/* tap the selected year to type one */
+.year-rolodex__item.is-active { cursor: text; }
+.year-rolodex__item.is-active:hover { text-decoration: underline dotted rgba(17, 24, 39, 0.35) 2px; text-underline-offset: 6px; }
+
+.year-rolodex__item.is-editing:hover { text-decoration: none; }
+
+.year-rolodex__item.is-editing input {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid #111827;
+  outline: none;
+  background: transparent;
+  caret-color: #ff9f0a;
+  color: #111827;
+  font: inherit;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* "years ago" under deep-time numbers */
+.year-rolodex__item small {
+  font-size: 0.4em;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}

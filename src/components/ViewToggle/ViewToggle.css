@@ -1,0 +1,30 @@
+/* quiet by default: just two small icons, the current one a bit darker */
+.view-toggle {
+  position: fixed;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  right: 12px;
+  z-index: 20;
+  display: flex;
+  gap: 0;
+}
+
+.view-toggle button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #c4c8cf;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.view-toggle button svg { width: 16px; height: 16px; }
+
+.view-toggle button:hover { color: #6b7280; }
+
+.view-toggle button[aria-pressed='true'] { color: #111827; }

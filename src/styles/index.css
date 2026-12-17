@@ -1,0 +1,12 @@
+:root {
+  font-family: 'SF Pro Text', 'SF Pro Display', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+  color: #1f2937;
+  background: #f9fafb;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; }
+
+html, body, #root { height: 100%; }

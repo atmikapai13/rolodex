@@ -1,0 +1,29 @@
+# rolodex
+
+A year wheel (like a slot machine) on the left and a Notes-style page for the selected year on the
+right. Switch to the timeline view for a ruler of the years that have notes. Built with React + Vite;
+notes live in Supabase, and the site is hosted on GitHub Pages.
+
+## Run it
+
+```
+npm install
+cp .env.example .env   # add your Supabase URL + publishable key (or leave empty for local-only mode)
+npm run dev
+```
+
+## Backend (Supabase)
+
+1. Create a project, then run `supabase/setup.sql` in the SQL Editor (set your password in the
+   `app_secret` row first; never commit it).
+2. Deploy `supabase/functions/add-entry` with "Verify JWT" off (needed for notes with photos).
+3. Put the project URL and publishable key in `.env`.
+
+## Host it (GitHub Pages)
+
+1. Repo → Settings → Secrets and variables → Actions: add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
+2. Settings → Pages → Source: **GitHub Actions**.
+3. Push to `main`; `.github/workflows/deploy.yml` builds and publishes the site.
+
+A weekly workflow (`.github/workflows/backup.yml`) saves all notes into `backup/` and keeps the free
+Supabase project from pausing.

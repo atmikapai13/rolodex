@@ -1,0 +1,148 @@
+/* The whole right side is one blank page, like the Notes app. */
+.year-panel {
+  min-height: 100%;
+  padding: 2.5rem 3rem 4rem 2rem;
+  cursor: text;
+}
+
+.year-panel__page {
+  display: grid;
+  gap: 1.5rem;
+  max-width: 680px;
+}
+
+/* composer: no box, just a flashing yellow cursor */
+.composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 2rem;
+  max-height: 60vh;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  caret-color: #ff9f0a; /* orange, like the Apple Notes cursor */
+  font: inherit;
+  font-size: 1.0625rem; /* 17px: also stops iOS zooming on focus */
+  line-height: 1.6;
+  color: #111827;
+}
+
+.composer__bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+  cursor: default;
+}
+
+.composer__spacer { flex: 1; }
+
+.composer__password {
+  flex: 0 1 180px;
+  min-width: 0;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  outline: none;
+  background: #fff;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.composer__password:focus { border-color: #111827; }
+
+.composer__error { color: #dc2626; font-size: 0.875rem; }
+
+.composer__submit,
+.composer__photo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* black and white: solid black arrow, outlined photo button */
+.composer__submit {
+  border: 0;
+  background: #111827;
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.composer__submit:disabled { background: #e5e7eb; color: #9ca3af; cursor: default; }
+
+.composer__photo {
+  border: 1.5px solid #111827; /* same visual weight as the solid black arrow */
+  background: #fff;
+  color: #111827;
+}
+.composer__photo:hover { background: #f3f4f6; }
+
+/* photos waiting to be posted */
+.composer__thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.composer__thumb { position: relative; width: 72px; height: 72px; }
+.composer__thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; display: block; }
+.composer__thumb button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #111827;
+  color: #fff;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* saved notes: plain text on the page, the cursor continues right after them */
+.note p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: #111827;
+}
+
+.note a { color: #111827; text-decoration: underline; text-underline-offset: 2px; }
+
+.note__photos { display: grid; gap: 0.5rem; margin-top: 0.6rem; }
+.note p + .note__photos { margin-top: 0.75rem; }
+.note__photos a { display: block; width: fit-content; max-width: 100%; }
+.note__photos img { display: block; max-width: 100%; max-height: 480px; border-radius: 10px; }
+
+/* tap a note's text to edit it */
+.note.is-editable p { cursor: text; }
+
+.note__edit { cursor: default; }
+
+.note__save,
+.note__cancel {
+  height: 34px;
+  padding: 0 1rem;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.note__save { border: 1.5px solid #111827; background: #111827; color: #fff; }
+.note__save:disabled { opacity: 0.4; cursor: default; }
+.note__cancel { border: 1.5px solid #111827; background: #fff; color: #111827; }
