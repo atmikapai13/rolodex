@@ -16,6 +16,7 @@ function nearest(years, year) {
 export default function Home() {
   const [year, setYear] = useState(new Date().getFullYear())
   const [entryYears, setEntryYears] = useState(() => new Set())
+  const [loaded, setLoaded] = useState(false) // the wheel waits for the list of years, so it opens on the right one
   const [view, setView] = useState(() =>
     localStorage.getItem(VIEW_KEY) === 'timeline' ? 'timeline' : 'rolodex',
   )
@@ -48,14 +49,15 @@ export default function Home() {
     listEntryYears()
       .then((years) => {
         setEntryYears(years)
-        // landing on the timeline: start on a random year with notes (not the current year)
-        if (view === 'timeline') {
+        // landing on the timeline, or on a phone: start on a random year with notes (not the current year)
+        if (view === 'timeline' || window.matchMedia('(max-width: 700px)').matches) {
           const now = new Date().getFullYear()
           const others = [...years].filter((y) => y !== now)
           if (others.length) setYear(others[Math.floor(Math.random() * others.length)])
         }
       })
       .catch(() => {})
+      .finally(() => setLoaded(true))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -80,7 +82,7 @@ export default function Home() {
       {view === 'timeline' && (
         <YearTimeline years={sortedYears} selected={shownYear} onSelect={setYear} />
       )}
-      {view === 'rolodex' && <YearRolodex onChange={setYear} entryYears={entryYears} initialYear={year} />}
+      {view === 'rolodex' && loaded && <YearRolodex onChange={setYear} entryYears={entryYears} initialYear={year} />}
       <section className="home__panel">
         <YearPanel
           year={shownYear}
