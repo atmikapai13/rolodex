@@ -29,10 +29,9 @@
 
 .view-toggle button[aria-pressed='true'] { color: #111827; }
 
-/* phone: the switch moves to the top right corner */
+/* phone: same corner as on desktop, with the slightly smaller icons */
 @media (max-width: 700px) {
-  .view-toggle { top: 6px; bottom: auto; right: 4px; }
-  .view-toggle button { width: 44px; height: 44px; color: #aeb3bc; }
-  .view-toggle button svg { width: 24px; height: 24px; }
+  .view-toggle button { width: 36px; height: 36px; color: #aeb3bc; }
+  .view-toggle button svg { width: 20px; height: 20px; }
   .view-toggle button[aria-pressed='true'] { color: #111827; }
 }

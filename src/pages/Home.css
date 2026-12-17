@@ -16,20 +16,20 @@
   overflow-y: auto;
 }
 
-/* phone: notes on top (from the top corner), the wheel as an arc along the bottom */
+/* phone: the wheel is a bowl along the top, the notes sit below it */
 @media (max-width: 700px) {
   .home--rolodex { flex-direction: column; }
-  .home--rolodex > .home__panel { order: 1; }
-  .home--rolodex > .year-rolodex { order: 2; flex: none; }
+  .home--rolodex > .year-rolodex { flex: none; }
   .home.is-typing > .year-rolodex { display: none; }
-  /* entries scroll in their own area; they fade out at the top (under the switch) and bottom (above the wheel) */
+  /* entries scroll in their own area; they fade out at the top (under the wheel) and bottom (above the switch) */
   .home--rolodex > .home__panel {
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
-    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 34px, #000 calc(100% - 34px), transparent 100%);
-    mask-image: linear-gradient(180deg, transparent 0, #000 34px, #000 calc(100% - 34px), transparent 100%);
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 18px, #000 calc(100% - 48px), transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0, #000 18px, #000 calc(100% - 48px), transparent 100%);
   }
-  .year-panel { padding: 4rem 1.25rem 2rem; } /* starts on the line below the view switch */
-  /* the timeline starts below the view switch */
-  .home--timeline .timeline { padding-top: 4rem; }
+  .year-panel { padding: 1rem 1.25rem calc(56px + env(safe-area-inset-bottom)); }
+  /* timeline view: the entry sits close under the selected year */
+  .home--timeline .year-panel { padding-top: 0.75rem; }
+  .home--timeline .timeline { padding-top: calc(1.25rem + env(safe-area-inset-top)); }
 }

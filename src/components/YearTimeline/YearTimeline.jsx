@@ -3,8 +3,9 @@ import { formatTime } from '../../utils/time'
 import './YearTimeline.css'
 
 const PIN = 0.07 // the selected year is pinned this far across the page (a fraction of its width); the notes start on the same line
-const TICK = 8 // px between ticks: one tick = one year
-const MIN_ENTRY_PX = 72 // closest two labelled years may sit (so labels never collide)
+const PHONE_MAX_WIDTH = 700 // narrower than this the ruler is drawn at a tighter scale, so more years fit
+// px between ticks (one tick = one year), and the closest two labelled years may sit (so labels never collide)
+const SCALE = { desktop: { tick: 8, minEntry: 72 }, phone: { tick: 5, minEntry: 54 } }
 const LINEAR_MAX_YEARS = 50 // gaps up to this are drawn year by year; bigger ones are compressed
 const WHEEL_TRIGGER = 40 // scroll px (summed over a burst) needed to start a spin
 const FLICK_VEL = 0.5 // px/ms drag speed that counts as a flick
@@ -17,7 +18,7 @@ const mod = (n, m) => ((n % m) + m) % m
 const easeOut = (t) => 1 - Math.pow(1 - t, 3)
 
 // how wide the stretch of ruler between two labelled years is, and how its ticks are spaced
-function gapInfo(a, b) {
+function gapInfo(a, b, { tick: TICK, minEntry: MIN_ENTRY_PX }) {
   const years = b - a - (a < 0 && b > 0 ? 1 : 0) // there is no year 0
   if (years <= LINEAR_MAX_YEARS) {
     const ppy = Math.max(TICK, MIN_ENTRY_PX / years)
@@ -63,11 +64,12 @@ export default function YearTimeline({ years, selected, onSelect }) {
   }, [])
 
   // ruler before the first year (so it can sit at the pin) and after the last, so it always spans the page
+  const { tick: TICK, minEntry } = width > 0 && width <= PHONE_MAX_WIDTH ? SCALE.phone : SCALE.desktop
   const leadTicks = Math.ceil((width * PIN) / TICK)
   const tailTicks = Math.ceil((width * (1 - PIN)) / TICK)
   const { gaps, xs, lead, tail } = useMemo(() => {
     if (!years.length) return { gaps: [], xs: [], lead: null, tail: null }
-    const gs = years.slice(1).map((y, i) => gapInfo(years[i], y))
+    const gs = years.slice(1).map((y, i) => gapInfo(years[i], y, { tick: TICK, minEntry }))
     const x = [leadTicks * TICK]
     gs.forEach((g, i) => x.push(x[i] + g.px))
     return {
@@ -76,7 +78,7 @@ export default function YearTimeline({ years, selected, onSelect }) {
       lead: rulerStyle({ px: leadTicks * TICK, ppy: TICK, exact: true, a: years[0] - leadTicks }),
       tail: rulerStyle({ px: tailTicks * TICK, ppy: TICK, exact: true, a: years[years.length - 1] }),
     }
-  }, [years, leadTicks, tailTicks])
+  }, [years, leadTicks, tailTicks, TICK, minEntry])
 
   // ---- motion: `cam` is how far the track is scrolled (px). The selected year rests at PIN. ----
   const cam = useRef(0)
