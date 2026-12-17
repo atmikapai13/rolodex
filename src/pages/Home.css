@@ -29,7 +29,7 @@
     -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 34px, #000 calc(100% - 34px), transparent 100%);
     mask-image: linear-gradient(180deg, transparent 0, #000 34px, #000 calc(100% - 34px), transparent 100%);
   }
-  .year-panel { padding: 3.25rem 1.25rem 2rem; } /* starts on the line below the view switch */
+  .year-panel { padding: 4rem 1.25rem 2rem; } /* starts on the line below the view switch */
   /* the timeline starts below the view switch */
-  .home--timeline .timeline { padding-top: 3.25rem; }
+  .home--timeline .timeline { padding-top: 4rem; }
 }

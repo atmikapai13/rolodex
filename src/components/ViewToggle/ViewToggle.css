@@ -31,5 +31,8 @@
 
 /* phone: the switch moves to the top right corner */
 @media (max-width: 700px) {
-  .view-toggle { top: 10px; bottom: auto; right: 8px; }
+  .view-toggle { top: 6px; bottom: auto; right: 4px; }
+  .view-toggle button { width: 44px; height: 44px; color: #aeb3bc; }
+  .view-toggle button svg { width: 24px; height: 24px; }
+  .view-toggle button[aria-pressed='true'] { color: #111827; }
 }

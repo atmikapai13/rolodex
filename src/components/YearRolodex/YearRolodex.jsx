@@ -13,7 +13,9 @@ const CHAR_PX = 19 // rough width of one bold character at scale 1 (28px font)
 const TOP_Y = 44 // px from the top: the selected year sits here, level with the first line of the notes
 // phone layout (narrow screens): the wheel is a horizontal arc along the bottom of the screen
 const PHONE_QUERY = '(max-width: 700px)'
-const PHONE_TOP = 46 // px from the top of the strip to the selected year's center
+const PHONE_LIFT = 26 // px the selected year sits above the arch, so its big text doesn't touch the years beside it
+const PHONE_TYPING_LIFT = 30 // extra px the year rises while it's being typed
+const PHONE_TOP = 62 // px from the top of the strip to the selected year's center
 const PHONE_FIRST = 32 // degrees around the arch from the selected year to the card beside it
 const PHONE_STEP = 19 // degrees between the cards after that
 const PHONE_MAX = 104 // past this the cards stack up at the foot of the arch
@@ -81,6 +83,7 @@ export default function YearRolodex({
   const [vw, setVw] = useState(390) // the wheel's width (phone layout)
   const [phone, setPhone] = useState(() => window.matchMedia(PHONE_QUERY).matches)
   const phoneRef = useRef(phone)
+  const skipBlurRef = useRef(false) // Enter/Esc already handled the edit
   phoneRef.current = phone
   const [editing, setEditing] = useState(null) // text while typing a year, else null
   const viewportRef = useRef(null)
@@ -416,7 +419,7 @@ export default function YearRolodex({
       const ad = Math.abs(d)
       const t = (Math.min(ad < 1 ? ad * PHONE_FIRST : PHONE_FIRST + (ad - 1) * PHONE_STEP, PHONE_MAX) * Math.PI) / 180
       x = -Math.sign(d) * (vw / 2 - 22) * Math.sin(t)
-      y = PHONE_DROP * (1 - Math.cos(t))
+      y = PHONE_DROP * (1 - Math.cos(t)) - PHONE_LIFT * Math.max(0, 1 - ad) // lift the selected year clear of its neighbors
     } else {
       const a = (d * STEP * Math.PI) / 180
       x = -ARC_RX * (1 - Math.cos(a))
@@ -433,7 +436,9 @@ export default function YearRolodex({
       top: phone ? PHONE_TOP : TOP_Y,
       marginTop: -ITEM_H / 2,
       // phone: the last cards at the foot of the arch fade out completely
-      opacity: phone ? Math.max(0, Math.min(1, (4.4 - Math.abs(d)) / 2.6)) : Math.max(0.15, 1 - Math.abs(d) / (VISIBLE + 1)),
+      opacity:
+        (phone ? Math.max(0, Math.min(1, (4.4 - Math.abs(d)) / 2.6)) : Math.max(0.15, 1 - Math.abs(d) / (VISIBLE + 1))) *
+        (phone && editing !== null ? 0.2 : 1), // phone: the other years step back while you type
       left: phone ? vw / 2 : anchor,
       transform: `translate(${x}px, ${y}px) translateX(-50%) scale(${scale})`,
     }
@@ -447,9 +452,10 @@ export default function YearRolodex({
           // so nothing jumps when you start typing
           style={{
             ...style,
-            transform: `translate(${x}px, ${y}px) translateX(-50%) scale(${Math.min(
+            // phone: sits a little higher while typing and shrinks as the text gets longer, so it stays clear
+            transform: `translate(${x}px, ${y - (phone ? PHONE_TYPING_LIFT : 0)}px) translateX(-50%) scale(${Math.min(
               scale,
-              (phone ? vw * 0.8 : 2 * RIGHT_ROOM - 16) / (Math.max(editing.length, 4) * CHAR_PX),
+              (phone ? vw - 48 : 2 * RIGHT_ROOM - 16) / (Math.max(editing.length, 4) * CHAR_PX),
             )})`,
           }}
         >
@@ -460,6 +466,7 @@ export default function YearRolodex({
             value={editing}
             aria-label="Type a year, e.g. 1111, 500 BC, 300,000 years ago, 4.3 billion years ago"
             onFocus={(e) => {
+              skipBlurRef.current = false
               if (selectAllRef.current) e.target.select()
               else e.target.setSelectionRange(e.target.value.length, e.target.value.length)
             }}
@@ -467,10 +474,21 @@ export default function YearRolodex({
             onPointerDown={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
               e.stopPropagation()
-              if (e.key === 'Enter') commitEdit(editing)
-              else if (e.key === 'Escape') setEditing(null)
+              if (e.key === 'Enter') {
+                skipBlurRef.current = true
+                commitEdit(editing)
+              } else if (e.key === 'Escape') {
+                skipBlurRef.current = true
+                setEditing(null)
+              }
             }}
-            onBlur={() => setEditing(null)}
+            // on a phone the keyboard's ✓ (Done) just closes the keyboard, so that counts as confirming
+            onBlur={(e) => {
+              const skip = skipBlurRef.current
+              skipBlurRef.current = false
+              if (phoneRef.current && !skip) commitEdit(e.target.value)
+              else setEditing(null)
+            }}
           />
         </div>,
       )
