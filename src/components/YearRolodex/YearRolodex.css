@@ -36,6 +36,7 @@
   line-height: 1.1;
   white-space: nowrap;
   transform-origin: center;
+  padding: 0; /* the button's default side padding would push big (zoomed) years off the left edge */
   border: 0;
   background: none;
   font: inherit;
@@ -89,4 +90,5 @@
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
 }
+
 

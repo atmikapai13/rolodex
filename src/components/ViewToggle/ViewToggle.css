@@ -6,6 +6,12 @@
   z-index: 20;
   display: flex;
   gap: 0;
+  /* text scrolling underneath blurs out behind the icons instead of colliding with them */
+  padding: 2px;
+  border-radius: 12px;
+  background: rgba(249, 250, 251, 0.6);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 .view-toggle button {

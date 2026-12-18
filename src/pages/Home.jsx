@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import YearRolodex from '../components/YearRolodex'
+import TimelineHints from '../components/YearTimeline/TimelineHints'
+import DecadePage from '../components/DecadePage'
 import YearPanel from '../components/YearPanel'
 import YearTimeline from '../components/YearTimeline/YearTimeline'
 import ViewToggle from '../components/ViewToggle/ViewToggle'
-import { listEntryYears } from '../services/entries'
+import { bucketOf } from '../utils/bucket'
+import { listEntrySpans, listEntryYears, listSnippets } from '../services/entries'
 import './Home.css'
 
 const VIEW_KEY = 'rolodex:view'
@@ -16,12 +19,23 @@ function nearest(years, year) {
 export default function Home() {
   const [year, setYear] = useState(new Date().getFullYear())
   const [entryYears, setEntryYears] = useState(() => new Set())
+  const [snippets, setSnippets] = useState(() => new Map()) // year -> the text of each of its notes (those with words)
+  const timelineRef = useRef(null)
+  const [spinning, setSpinning] = useState(false) // timeline: the ruler is mid-spin
+  const [ticks, setTicks] = useState([]) // timeline: where the following years' ticks sit on screen
+  const [spans, setSpans] = useState(() => new Map()) // start year -> end year, for notes that are spans
+  const [pendingSpan, setPendingSpan] = useState(null) // typed on the wheel ("1929-1933"): { start, end } for the next note
+  const refreshSnippets = () => {
+    listSnippets().then(setSnippets).catch(() => {})
+    listEntrySpans().then(setSpans).catch(() => {})
+  }
   const [loaded, setLoaded] = useState(false) // the wheel waits for the list of years, so it opens on the right one
   const [view, setView] = useState(() =>
     localStorage.getItem(VIEW_KEY) === 'timeline' ? 'timeline' : 'rolodex',
   )
 
   useEffect(() => {
+    refreshSnippets()
     listEntryYears()
       .then((years) => {
         setEntryYears(years)
@@ -37,17 +51,46 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const sortedYears = useMemo(() => [...entryYears].sort((a, b) => a - b), [entryYears])
+  // The timeline groups years into buckets (decades, centuries...); only buckets with a note appear.
+  const { buckets, bucketYears, starts } = useMemo(() => {
+    const byStart = new Map() // bucket start -> { start, end, main, sub }
+    const years = new Map() // bucket start -> its years that have notes, ascending
+    ;[...entryYears]
+      .sort((a, b) => a - b)
+      .forEach((y) => {
+        const b = bucketOf(y)
+        byStart.set(b.start, b)
+        years.set(b.start, [...(years.get(b.start) ?? []), y])
+      })
+    return { buckets: byStart, bucketYears: years, starts: [...byStart.keys()].sort((a, b) => a - b) }
+  }, [entryYears])
 
-  // the timeline only has years with notes, so show the closest one if the current year has none
+  // faded previews of the later buckets: bucket start -> [{ year, text }]
+  const bucketSnippets = useMemo(() => {
+    const out = new Map()
+    ;[...snippets].sort((a, b) => a[0] - b[0]).forEach(([y, texts]) => {
+      const start = bucketOf(y).start
+      texts.forEach((text) => out.set(start, [...(out.get(start) ?? []), { year: y, text }]))
+    })
+    return out
+  }, [snippets])
+
+  // the timeline's selected bucket: the one holding `year`, or the closest one with notes
+  const own = bucketOf(year).start
+  const shownStart = view === 'timeline' && starts.length ? (buckets.has(own) ? own : nearest(starts, own)) : own
+  // a year inside the shown bucket to carry over to the wheel
   const shownYear =
-    view === 'timeline' && sortedYears.length && !entryYears.has(year)
-      ? nearest(sortedYears, year)
-      : year
+    view === 'timeline' && starts.length && bucketOf(year).start !== shownStart ? bucketYears.get(shownStart)[0] : year
+  const labels = useMemo(() => new Map([...buckets].map(([s, b]) => [s, { main: b.main, sub: b.sub }])), [buckets])
 
-  const changeView = (next) => {
+  // only re-render when the ticks actually moved (the timeline reports them after every layout)
+  const updateTicks = (next) =>
+    setTicks((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+
+  const changeView = (next, carry) => {
     if (next === view) return
-    setYear(shownYear) // carry the year you're looking at across views
+    setYear(carry ?? shownYear) // carry the year you're looking at across views
+    setSpinning(false)
     setView(next)
     localStorage.setItem(VIEW_KEY, next)
   }
@@ -56,15 +99,46 @@ export default function Home() {
     <div className={`home home--${view}`}>
       <ViewToggle view={view} onChange={changeView} />
       {view === 'timeline' && (
-        <YearTimeline years={sortedYears} selected={shownYear} onSelect={setYear} />
+        <YearTimeline
+          ref={timelineRef}
+          spans={spans}
+          years={starts}
+          labels={labels}
+          selected={shownStart}
+          onSelect={(start) => setYear(bucketYears.get(start)?.[0] ?? start)}
+          onTicks={updateTicks} onSpinning={setSpinning} onOpen={() => changeView('rolodex')} />
       )}
-      {view === 'rolodex' && loaded && <YearRolodex onChange={setYear} entryYears={entryYears} initialYear={year} />}
-      <section className="home__panel">
-        <YearPanel
+      {view === 'rolodex' && loaded && <YearRolodex
+          onChange={setYear}
+          onMoving={setSpinning}
+          onSpan={setPendingSpan}
+          entryYears={entryYears}
+          initialYear={year}
+        />}
+      <section
+        className={`home__panel${spinning ? ' is-spinning' : ''}`}
+        // timeline view: double-click an entry to open its year in the wheel, where it can be edited
+        onDoubleClick={(e) => {
+          const note = view === 'timeline' && e.target.closest('.note')
+          if (!note) return
+          if (note.dataset.year) setYear(Number(note.dataset.year)) // the year of the note that was clicked
+          changeView('rolodex', note.dataset.year ? Number(note.dataset.year) : undefined)
+        }}
+      >
+        {view === 'timeline' && buckets.get(shownStart) && <DecadePage bucket={buckets.get(shownStart)} />}
+        {view === 'rolodex' && <YearPanel
           year={shownYear}
+          endYear={pendingSpan?.start === shownYear ? pendingSpan.end : null}
+          onClearSpan={() => setPendingSpan(null)}
           readOnly={view === 'timeline'} // notes are only added from the wheel
-          onEntryAdded={(y) => setEntryYears((prev) => new Set(prev).add(y))}
-        />
+          onEntryAdded={(y) => {
+            setPendingSpan(null)
+            setEntryYears((prev) => new Set(prev).add(y))
+            refreshSnippets()
+          }}
+          onEntryEdited={refreshSnippets}
+        />}
+        {view === 'timeline' && <TimelineHints ticks={ticks} snippets={bucketSnippets} onPick={(y) => timelineRef.current?.goToYear(y)} />}
       </section>
     </div>
   )

@@ -1,8 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
-import { SaveError, WrongPasswordError, isRemote, listEntries, photoUrl, updateEntry } from '../../services/entries'
-import { linkify } from '../../utils/linkify'
+import {
+  SaveError,
+  WrongPasswordError,
+  forgetPassword,
+  isRemote,
+  listEntries,
+  photoUrl,
+  savePassword,
+  savedPassword,
+  updateEntry,
+} from '../../services/entries'
+import { formatShortcut, linkify } from '../../utils/linkify'
+import { compressImage } from '../../utils/image'
+import { DEFAULT_SIZE, parsePhoto, withSize } from '../../utils/photo'
+import PhotoEdit from './PhotoEdit'
+import { formatSpan } from '../../utils/time'
 import Composer from './Composer'
 import './YearPanel.css'
+
+const sizeClass = (path) => {
+  const { size } = parsePhoto(path)
+  return size ? `size-${size}` : undefined
+}
 
 function Note({ entry, editable, onSaved }) {
   const [editing, setEditing] = useState(false)
@@ -10,7 +29,93 @@ function Note({ entry, editable, onSaved }) {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [photos, setPhotos] = useState([]) // new photos to add to this note: { id, blob, url, size }
+  const [sizes, setSizes] = useState({}) // sizes picked for the photos already on this note: path -> 's'|'m'|'l'
+  const [dropping, setDropping] = useState(false) // an image is being dragged over the page
   const areaRef = useRef(null)
+  const photosRef = useRef([])
+  photosRef.current = photos
+  const MAX_PHOTOS = 6
+
+  const clearPhotos = () => {
+    photosRef.current.forEach((p) => URL.revokeObjectURL(p.url))
+    setPhotos([])
+  }
+  useEffect(() => () => photosRef.current.forEach((p) => URL.revokeObjectURL(p.url)), [])
+
+  const addFiles = async (fileList) => {
+    const files = [...fileList].filter((f) => f.type.startsWith('image/'))
+    if (!files.length) {
+      if (fileList.length) setError("That doesn't look like an image")
+      return
+    }
+    setError('')
+    for (const file of files) {
+      if ((entry.images?.length ?? 0) + photosRef.current.length >= MAX_PHOTOS) {
+        setError(`Up to ${MAX_PHOTOS} photos per note`)
+        break
+      }
+      try {
+        const blob = await compressImage(file)
+        const url = URL.createObjectURL(blob)
+        photosRef.current = [...photosRef.current, { id: url, blob, url, size: DEFAULT_SIZE }]
+        setPhotos(photosRef.current)
+      } catch {
+        setError("Couldn't read that image")
+      }
+    }
+  }
+  const addFilesRef = useRef(null)
+  addFilesRef.current = addFiles
+
+  // While this note is being edited, images dropped anywhere on the page are added to it.
+  useEffect(() => {
+    if (!editing || !editable) return
+    let depth = 0
+    const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files')
+    const enter = (e) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      depth++
+      setDropping(true)
+    }
+    const over = (e) => hasFiles(e) && e.preventDefault()
+    const leave = (e) => {
+      if (!hasFiles(e)) return
+      depth = Math.max(0, depth - 1)
+      if (!depth) setDropping(false)
+    }
+    const drop = (e) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      depth = 0
+      setDropping(false)
+      addFilesRef.current?.(e.dataTransfer.files)
+    }
+    window.addEventListener('dragenter', enter)
+    window.addEventListener('dragover', over)
+    window.addEventListener('dragleave', leave)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragenter', enter)
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('dragleave', leave)
+      window.removeEventListener('drop', drop)
+      setDropping(false)
+    }
+  }, [editing, editable])
+
+  // the timeline is view-only: an edit box left open in the wheel closes as soon as the view changes
+  const [wasEditable, setWasEditable] = useState(editable)
+  if (wasEditable !== editable) {
+    setWasEditable(editable)
+    if (!editable) {
+      setEditing(false)
+      clearPhotos()
+      setPassword('')
+      setError('')
+    }
+  }
 
   // grow the box to fit the text
   useEffect(() => {
@@ -22,25 +127,36 @@ function Note({ entry, editable, onSaved }) {
 
   const startEdit = (e) => {
     e.stopPropagation() // don't let the page-wide click jump to the composer
-    if (!editable || editing || e.target.closest('a, img')) return
+    if (!editable || editing || e.target.closest('a, img, .yt-embed')) return
     if (window.getSelection()?.toString()) return // let people select text
     setText(entry.body || '')
     setError('')
-    setPassword('') // editing always asks for the password; it is never saved or prefilled
+    clearPhotos()
+    setSizes({})
+    setPassword(savedPassword()) // the browser remembers the password once it has been entered
     setEditing(true)
   }
 
   const save = async () => {
     const hasImages = entry.images?.length > 0
-    if (busy || (!text.trim() && !hasImages) || (isRemote && !password)) return
+    if (busy || (!text.trim() && !hasImages && !photos.length) || (isRemote && !password)) return
     setBusy(true)
     setError('')
     try {
-      const row = await updateEntry(entry.id, text, password)
-      onSaved({ ...entry, body: row.body })
+      // photos already on the note: send them back only if one of their sizes was changed
+      const kept = (entry.images ?? []).map((path) => withSize(parsePhoto(path).base, sizes[path] ?? parsePhoto(path).size))
+      const resized = kept.some((path, i) => path !== entry.images[i])
+      const row = await updateEntry(entry.id, text, password, photos.map((p) => p.blob), {
+        sizes: photos.map((p) => p.size),
+        images: resized ? kept : null,
+      })
+      if (isRemote) savePassword(password)
+      onSaved({ ...entry, body: row.body, images: row.images ?? entry.images })
+      clearPhotos()
       setEditing(false)
     } catch (e) {
       if (e instanceof WrongPasswordError) {
+        forgetPassword()
         setPassword('')
         setError('Wrong password')
       } else {
@@ -53,8 +169,11 @@ function Note({ entry, editable, onSaved }) {
 
   return (
     <div className={`note${editable ? ' is-editable' : ''}`} onClick={startEdit}>
-      {editing ? (
-        <div className="composer note__edit" onClick={(e) => e.stopPropagation()}>
+      {editing && editable ? (
+        <div
+          className={`composer note__edit${dropping ? ' is-dropping' : ''}`}
+          onClick={(e) => e.stopPropagation()}
+        >
           <textarea
             ref={areaRef}
             autoFocus
@@ -63,14 +182,46 @@ function Note({ entry, editable, onSaved }) {
             aria-label="Edit note"
             onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
             onChange={(e) => setText(e.target.value)}
+            onPaste={(e) => {
+              const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'))
+              if (files.length) {
+                e.preventDefault()
+                addFiles(files)
+              }
+            }}
             onKeyDown={(e) => {
+              if (formatShortcut(e, setText)) return
               if (e.key === 'Escape') setEditing(false)
               else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save()
             }}
           />
+          {(entry.images?.length > 0 || photos.length > 0) && (
+            <div className="composer__thumbs">
+              {(entry.images ?? []).map((path) => (
+                <PhotoEdit
+                  key={path}
+                  src={photoUrl(path)}
+                  size={sizes[path] ?? parsePhoto(path).size}
+                  onSize={(size) => setSizes((prev) => ({ ...prev, [path]: size }))}
+                />
+              ))}
+              {photos.map((photo) => (
+                <PhotoEdit
+                  key={photo.id}
+                  src={photo.url}
+                  size={photo.size}
+                  onSize={(size) => setPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, size } : p)))}
+                  onRemove={() => {
+                    URL.revokeObjectURL(photo.url)
+                    setPhotos((prev) => prev.filter((p) => p.id !== photo.id))
+                  }}
+                />
+              ))}
+            </div>
+          )}
           <div className="composer__bar">
             <span className="composer__spacer" />
-            {isRemote && (
+            {isRemote && !savedPassword() && (
               <input
                 type="password"
                 className="composer__password"
@@ -91,13 +242,17 @@ function Note({ entry, editable, onSaved }) {
           </div>
         </div>
       ) : (
-        entry.body && <p>{linkify(entry.body)}</p>
+        <>
+          {entry.end_year != null && <p className="note__span">{formatSpan(entry.year, entry.end_year)}</p>}
+          {entry.body && <p>{linkify(entry.body)}</p>}
+        </>
       )}
-      {entry.images?.length > 0 && (
+      {/* while editing, the photos are shown in the editor above (with their size toggles) */}
+      {!(editing && editable) && entry.images?.length > 0 && (
         <div className="note__photos">
           {entry.images.map((path) => (
             <a key={path} href={photoUrl(path)} target="_blank" rel="noopener noreferrer">
-              <img src={photoUrl(path)} alt="" loading="lazy" />
+              <img src={photoUrl(path)} alt="" loading="lazy" className={sizeClass(path)} />
             </a>
           ))}
         </div>
@@ -106,7 +261,7 @@ function Note({ entry, editable, onSaved }) {
   )
 }
 
-export default function YearPanel({ year, onEntryAdded, readOnly = false }) {
+export default function YearPanel({ year, endYear = null, onClearSpan, onEntryAdded, onEntryEdited, readOnly = false }) {
   const [entries, setEntries] = useState([])
   const areaRef = useRef(null)
 
@@ -139,7 +294,10 @@ export default function YearPanel({ year, onEntryAdded, readOnly = false }) {
             key={entry.id}
             entry={entry}
             editable={!readOnly}
-            onSaved={(updated) => setEntries((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))}
+            onSaved={(updated) => {
+              setEntries((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
+              onEntryEdited?.()
+            }}
           />
         ))}
         {/* the cursor lives after the last note (or top-left on a blank year) */}
@@ -147,6 +305,8 @@ export default function YearPanel({ year, onEntryAdded, readOnly = false }) {
           <Composer
             key={year}
             year={year}
+            endYear={endYear}
+            onClearSpan={onClearSpan}
             areaRef={areaRef}
             onAdded={(entry) => {
               setEntries((prev) => [...prev, entry])

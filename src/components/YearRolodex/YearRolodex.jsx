@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { LINEAR_START, formatTime, formatTimeText, isDeep, parseTime } from '../../utils/time'
+import { formatTime, formatTimeText, parseSpan, parseTime } from '../../utils/time'
 import './YearRolodex.css'
 
 const ITEM_H = 60 // px of vertical space per card at the center
@@ -13,7 +13,7 @@ const CHAR_PX = 19 // rough width of one bold character at scale 1 (28px font)
 const TOP_Y = 44 // px from the top: the selected year sits here, level with the first line of the notes
 // phone layout (narrow screens): the wheel is a horizontal bowl along the top of the screen, the notes below it
 const PHONE_QUERY = '(max-width: 700px)'
-const PHONE_LIFT = 34 // px the selected year sits below the arc, so wide labels like "4930 BCE" don't touch the years beside it
+const PHONE_LIFT = 26 // px the selected year sits below the arc, so wide labels like "4930 BCE" don't touch the years beside it
 const PHONE_TOP = 96 // px from the top of the strip to the selected year's center, before that drop
 const PHONE_FIRST = 32 // degrees around the arch from the selected year to the card beside it
 const PHONE_STEP = 19 // degrees between the cards after that
@@ -21,58 +21,40 @@ const PHONE_MAX = 104 // past this the cards stack up at the foot of the arch
 const PHONE_DROP = 96 // how far the arc's outer cards rise above the selected year
 const PHONE_BOOST = 0.6 // selected-year zoom on a phone (smaller than desktop so more years fit)
 const RIGHT_ROOM = 100 // px right of the selected card's center line
-const POINTS_KEY = 'rolodex:points' // deep-time moments you've typed in (remembered on this device)
-
-// where the wheel should start so `value` is on it, with two more centuries below it so the
-// arc is filled rather than ending right under the year
-const startFor = (value) =>
-  isDeep(value) ? value : Math.max(LINEAR_START, Math.floor(value / 100) * 100 - 200)
+const POINTS_KEY = 'rolodex:points' // old storage key for typed years (now cleared on load)
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi)
 const easeOutQuart = (t) => 1 - Math.pow(1 - t, 4)
 
+// typed years used to be remembered on this device; that made empty years linger, so forget them
 const loadPoints = () => {
   try {
-    const raw = JSON.parse(localStorage.getItem(POINTS_KEY) || '[]')
-    return raw.filter((v) => Number.isFinite(v) && v !== 0)
+    localStorage.removeItem(POINTS_KEY)
   } catch {
-    return []
+    /* storage unavailable */
   }
+  return []
 }
 
-// The wheel opens on the last couple of centuries (startYear..now). Everything earlier is
-// there, buried, and gets unearthed when you ask for it:
-//   - type an earlier year ("1500", "500 BC", "298,000 BCE", "4.3 billion years ago")
-//   - keep spinning back past the earliest year (each pull reveals about twice as much)
-//   - roll toward earlier years and land on an old note
-// Layers: every year from 10,000 BC to now (no year 0), then deep time, which is only the
-// moments that have notes (or that you typed in).
+// The wheel lists only the years that have notes (like the timeline), plus the current year and any
+// year you type in. Type a year ("1500", "500 BC", "298,000 BCE", "4.3 billion years ago") to jump
+// there; if nothing is written there yet it gets a card so you can add a note.
 export default function YearRolodex({
-  startYear = 1800,
   endYear = new Date().getFullYear(),
   initialYear = new Date().getFullYear(),
   entryYears,
   onChange,
+  onMoving,
+  onSpan,
 }) {
   const [extraPoints, setExtraPoints] = useState(loadPoints)
-  // earliest revealed value; moves back as you dig (and starts further back if we open on an old year)
-  const [start, setStart] = useState(() => Math.min(startYear, startFor(initialYear)))
-
-  // the wheel lists decades (1800, 1810, ...) and the current year; any year with a note, or
-  // that you typed in, gets its own card too
-  const decades = useMemo(() => {
-    const list = []
-    for (let y = LINEAR_START; y <= endYear; y += 10) if (y !== 0) list.push(y)
-    return list
-  }, [endYear])
-
   const all = useMemo(() => {
-    const set = new Set([...decades, endYear, ...extraPoints])
+    const set = new Set([endYear, ...extraPoints])
     entryYears?.forEach((y) => set.add(y))
     return [...set].sort((a, b) => a - b)
-  }, [extraPoints, entryYears, decades, endYear])
+  }, [extraPoints, entryYears, endYear])
   const allSet = useMemo(() => new Set(all), [all])
-  const items = useMemo(() => all.filter((v) => v >= start), [all, start])
+  const items = all
 
   const indexOf = useMemo(() => new Map(items.map((v, i) => [v, i])), [items])
   const n = items.length
@@ -95,20 +77,20 @@ export default function YearRolodex({
   const editingRef = useRef(false)
   const selectAllRef = useRef(false)
   const pendingJump = useRef(null) // { value, spin }: finish once the card exists
-  const startRef = useRef(start)
   const rafRef = useRef(null)
   const drag = useRef(null)
   const spinRef = useRef(false)
   const cooldownRef = useRef(0) // swallow trackpad inertia after a spin
   const wheelAcc = useRef({ sum: 0, t: 0 })
   const onChangeRef = useRef(onChange)
+  const onMovingRef = useRef(onMoving)
   itemsRef.current = items
   indexOfRef.current = indexOf
   nRef.current = n
-  startRef.current = start
   entryYearsRef.current = entryYears
   editingRef.current = editing !== null
   onChangeRef.current = onChange
+  onMovingRef.current = onMoving
 
   // switch layouts when the window crosses the phone breakpoint
   useEffect(() => {
@@ -138,8 +120,9 @@ export default function YearRolodex({
   const VISIBLE = phone ? Math.ceil((PHONE_MAX - PHONE_FIRST) / PHONE_STEP) + 1 : Math.ceil(MAX_ANGLE / STEP) + 1
   const ARC_RX = ARC_BOW / (1 - Math.cos((MAX_ANGLE * Math.PI) / 180)) // horizontal radius that gives exactly ARC_BOW
   // x of the selected card's center line; outer cards curve left from here
-  const anchor = ARC_BOW + 40
-  const width = anchor + RIGHT_ROOM
+  // desktop: every year is left-aligned, so their left edges follow the arc; the selected year's left edge is `anchor`
+  const anchor = ARC_BOW + 12
+  const width = anchor + 2 * RIGHT_ROOM - 16
 
   const selectedIndex = clamp(Math.round(pos), 0, n - 1)
   const selectedValue = items[selectedIndex]
@@ -148,6 +131,7 @@ export default function YearRolodex({
     p = clamp(p, 0, nRef.current - 1) // the wheel stops at both ends, it doesn't wrap
     posRef.current = p
     setPos(p)
+    onMovingRef.current?.(true) // the page shows no note while the wheel is turning
   }
 
   const stop = () => {
@@ -168,6 +152,7 @@ export default function YearRolodex({
         rafRef.current = null
         const settled = clamp(target, 0, nRef.current - 1)
         setPosition(settled)
+        onMovingRef.current?.(false)
         spinRef.current = false
         cooldownRef.current = performance.now() + 400
         onChangeRef.current?.(itemsRef.current[settled])
@@ -204,18 +189,6 @@ export default function YearRolodex({
     }
   }, [items, indexOf])
 
-  // every year that has a note is on the wheel from the start: reveal back to the oldest one
-  // (the selection stays put while the older years are added)
-  useEffect(() => {
-    if (!entryYears?.size) return
-    const earliest = Math.min(...entryYears)
-    if (earliest < startRef.current) setStart(startFor(earliest))
-  }, [entryYears])
-
-  // dig further back: reveals about twice what's showing, down to 10,000 BC
-  const growStart = (from) =>
-    from > LINEAR_START ? Math.max(LINEAR_START, from - Math.max(100, endYear - from)) : from
-
   const spinTo = (idx) => {
     const distance = Math.abs(idx - posRef.current)
     if (distance < 0.5) {
@@ -227,8 +200,7 @@ export default function YearRolodex({
   }
 
   // slot-machine spin: lands on a random year that has notes (if there is one in that
-  // direction), travelling in the given direction. Going back, it can land on an old note
-  // that's still buried, and unearths it.
+  // direction), travelling in the given direction.
   // dir = 1 (scroll up -> later years) or -1 (earlier years)
   const spin = (dir = 1) => {
     if (spinRef.current) return
@@ -241,26 +213,7 @@ export default function YearRolodex({
 
     if (targets.length) {
       const value = targets[Math.floor(Math.random() * targets.length)]
-      if (value < startRef.current) {
-        spinRef.current = true
-        pendingJump.current = { value, spin: true }
-        setStart(startFor(value))
-      } else {
-        spinTo(indexOfRef.current.get(value))
-      }
-      return
-    }
-
-    // nothing written that way: at the earliest year, dig back and land somewhere new
-    if (dir < 0 && idx === 0) {
-      const old = startRef.current
-      const next = growStart(old)
-      if (next >= old) return // nothing further back
-      let value = next + Math.floor(Math.random() * (old - next))
-      if (value === 0) value = -1
-      spinRef.current = true
-      pendingJump.current = { value, spin: true }
-      setStart(next)
+      spinTo(indexOfRef.current.get(value))
       return
     }
 
@@ -272,16 +225,7 @@ export default function YearRolodex({
   }
 
   const goTo = (index) => {
-    if (index < 0) {
-      // past the earliest year: dig back one more layer and step onto the year before
-      const old = startRef.current
-      const next = growStart(old)
-      if (next < old) {
-        pendingJump.current = { value: old - 1 === 0 ? -1 : old - 1, spin: false }
-        setStart(next)
-      }
-      return
-    }
+    if (index < 0) return
     animateTo(clamp(index, 0, nRef.current - 1), 500)
   }
 
@@ -302,22 +246,21 @@ export default function YearRolodex({
 
   const commitEdit = (text) => {
     setEditing(null)
-    const parsed = parseTime(text, endYear)
+    // "1929-1933": go to 1929, and the next note written there becomes a span to 1933
+    const span = parseSpan(text, endYear)
+    onSpan?.(span)
+    const parsed = span ? span.start : parseTime(text, endYear)
     if (parsed === null) return
     const value = Math.min(parsed, endYear)
     const newCard = !allSet.has(value)
     if (newCard) {
-      // a year between decades (or a new deep-time moment): give it a card. Deep-time moments
-      // are remembered on this device; other years last until you reload.
-      if (isDeep(value)) {
-        localStorage.setItem(POINTS_KEY, JSON.stringify([...new Set([...loadPoints(), value])]))
-      }
+      // a year with no notes yet: give it a card so you can write one (it goes away on reload
+      // unless a note gets saved there)
       setExtraPoints((prev) => [...new Set([...prev, value])])
     }
-    if (value < startRef.current || newCard) {
-      // unearth it: reveal back to there, then jump once the card exists
+    if (newCard) {
+      // jump once the new card exists
       pendingJump.current = { value, spin: false }
-      if (value < startRef.current) setStart(startFor(value))
       return
     }
     const idx = indexOfRef.current.get(value)
@@ -429,15 +372,17 @@ export default function YearRolodex({
       y = -PHONE_DROP * (1 - Math.cos(t)) + PHONE_LIFT * Math.max(0, 1 - ad) // the selected year sits below the arc, clear of its neighbors
     } else {
       const a = (d * STEP * Math.PI) / 180
-      x = -ARC_RX * (1 - Math.cos(a))
+      // the selected year starts exactly where the year just below it starts (the arc only bends from there)
+      x = -ARC_RX * (1 - Math.cos(Math.max(Math.abs(d), 1) * STEP * (Math.PI / 180)))
       y = ARC_R * Math.sin(a)
     }
     const near = Math.max(0, 1 - Math.abs(d)) // 1 at the selected card, 0 one step away
-    const { main, sub } = formatTime(value)
+    const { main, sub } = formatTime(value) // a span note just lives under its start year
     // long labels ("298,000 BCE", "4.3 billion") shrink so they never run past the wheel's edge
     const maxScale = ((phone ? vw * 0.8 : 2 * RIGHT_ROOM - 16)) / (main.length * CHAR_PX)
     const side = phone ? Math.max(0.5, 0.74 - 0.1 * (Math.abs(d) - 1)) : Math.max(0.55, 1.05 - 0.3 * (Math.abs(d) - 1))
     const scale = Math.min(side + (phone ? PHONE_BOOST : SELECTED_BOOST) * near, maxScale)
+    const lean = phone ? 0 : 1 // phone: centered on the bowl; desktop: left-aligned along the arc
     const style = {
       height: ITEM_H,
       top: phone ? PHONE_TOP : TOP_Y,
@@ -447,7 +392,8 @@ export default function YearRolodex({
         (phone ? Math.max(0, Math.min(1, (4.4 - Math.abs(d)) / 2.6)) : Math.max(0.15, 1 - Math.abs(d) / (VISIBLE + 1))) *
         (phone && editing !== null ? 0.2 : 1), // phone: the other years step back while you type
       left: phone ? vw / 2 : anchor,
-      transform: `translate(${x}px, ${y}px) translateX(-50%) scale(${scale})`,
+      transform: `translate(${x}px, ${y}px) translateX(${-50 * (1 - lean)}%) scale(${scale})`,
+      transformOrigin: `${50 * (1 - lean)}% 50%`,
     }
 
     if (active && editing !== null) {
@@ -460,7 +406,7 @@ export default function YearRolodex({
           style={{
             ...style,
             // phone: shrinks as the text gets longer, so it stays clear
-            transform: `translate(${x}px, ${y}px) translateX(-50%) scale(${Math.min(
+            transform: `translate(${x}px, ${y}px) translateX(${-50 * (1 - lean)}%) scale(${Math.min(
               scale,
               (phone ? vw - 48 : 2 * RIGHT_ROOM - 16) / (Math.max(editing.length, 4) * CHAR_PX),
             )})`,
@@ -477,7 +423,7 @@ export default function YearRolodex({
               if (selectAllRef.current) e.target.select()
               else e.target.setSelectionRange(e.target.value.length, e.target.value.length)
             }}
-            onChange={(e) => setEditing(e.target.value.replace(/[^0-9a-zA-Z .,]/g, ''))}
+            onChange={(e) => setEditing(e.target.value.replace(/[^0-9a-zA-Z .,\-–—]/g, ''))} // dashes are allowed: spans like "1929-1933"
             onPointerDown={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
               e.stopPropagation()

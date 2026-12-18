@@ -10,17 +10,22 @@ import {
 } from '../../services/entries'
 import { compressImage } from '../../utils/image'
 import { log, logError } from '../../utils/log'
+import { formatShortcut } from '../../utils/linkify'
+import { DEFAULT_SIZE } from '../../utils/photo'
+import { formatSpan } from '../../utils/time'
+import PhotoEdit from './PhotoEdit'
 
 const MAX_PHOTOS = 6
 
-export default function Composer({ year, onAdded, areaRef }) {
+export default function Composer({ year, endYear = null, onClearSpan, onAdded, areaRef }) {
   const [text, setText] = useState('')
-  const [photos, setPhotos] = useState([]) // { id, blob, url }
+  const [photos, setPhotos] = useState([]) // { id, blob, url, size }
   const [password, setPassword] = useState(savedPassword())
   const [needsPassword, setNeedsPassword] = useState(isRemote && !savedPassword())
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [focused, setFocused] = useState(false)
+  const [dropping, setDropping] = useState(false) // an image is being dragged over the page
   const fileRef = useRef(null)
   const urlsRef = useRef([])
 
@@ -33,6 +38,47 @@ export default function Composer({ year, onAdded, areaRef }) {
 
   // free the photo previews when this note goes away
   useEffect(() => () => urlsRef.current.forEach((u) => URL.revokeObjectURL(u)), [])
+
+  // Drop images anywhere on the page (not just on the note box). The page has to say it accepts the
+  // drop, or the browser would open the image in the tab instead.
+  const addFilesRef = useRef(null)
+  useEffect(() => {
+    let depth = 0
+    const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files')
+    const enter = (e) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      if (document.querySelector('.note__edit')) return // an old note is being edited: it takes the drop
+      depth++
+      setDropping(true)
+    }
+    const over = (e) => {
+      if (hasFiles(e)) e.preventDefault()
+    }
+    const leave = (e) => {
+      if (!hasFiles(e)) return
+      depth = Math.max(0, depth - 1)
+      if (!depth) setDropping(false)
+    }
+    const drop = (e) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      depth = 0
+      setDropping(false)
+      if (document.querySelector('.note__edit')) return
+      addFilesRef.current?.(e.dataTransfer.files)
+    }
+    window.addEventListener('dragenter', enter)
+    window.addEventListener('dragover', over)
+    window.addEventListener('dragleave', leave)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragenter', enter)
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('dragleave', leave)
+      window.removeEventListener('drop', drop)
+    }
+  }, [])
 
   const addFiles = async (fileList) => {
     const files = [...fileList].filter((f) => f.type.startsWith('image/'))
@@ -55,7 +101,7 @@ export default function Composer({ year, onAdded, areaRef }) {
         const blob = await compressImage(file)
         const url = URL.createObjectURL(blob)
         urlsRef.current.push(url)
-        setPhotos((prev) => [...prev, { id: url, blob, url }])
+        setPhotos((prev) => [...prev, { id: url, blob, url, size: DEFAULT_SIZE }])
         log('photo ready', { name: file.name, from: file.size, to: blob.size })
       } catch (e) {
         logError('photo failed', e, { name: file.name, type: file.type, size: file.size })
@@ -78,7 +124,7 @@ export default function Composer({ year, onAdded, areaRef }) {
     setBusy(true)
     setError('')
     try {
-      const entry = await addEntry(year, text, password, photos.map((p) => p.blob))
+      const entry = await addEntry(year, text, password, photos.map((p) => p.blob), photos.map((p) => p.size), endYear)
       if (isRemote) savePassword(password)
       setNeedsPassword(false)
       setText('')
@@ -104,12 +150,14 @@ export default function Composer({ year, onAdded, areaRef }) {
     }
   }
 
+  addFilesRef.current = addFiles
+
   // the toolbar stays while you're in the note (so the photo button is reachable) or have a draft
-  const showBar = focused || hasContent || error
+  const showBar = focused || hasContent || error || endYear !== null
 
   return (
     <div
-      className="composer"
+      className={`composer${dropping ? ' is-dropping' : ''}`}
       onFocus={() => setFocused(true)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
@@ -122,6 +170,7 @@ export default function Composer({ year, onAdded, areaRef }) {
         aria-label={`New note for ${year}`}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
+          if (formatShortcut(e, setText)) return
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit()
         }}
         onPaste={(e) => {
@@ -149,12 +198,13 @@ export default function Composer({ year, onAdded, areaRef }) {
       {photos.length > 0 && (
         <div className="composer__thumbs">
           {photos.map((photo) => (
-            <div key={photo.id} className="composer__thumb">
-              <img src={photo.url} alt="" />
-              <button type="button" aria-label="Remove photo" onClick={() => removePhoto(photo)}>
-                ×
-              </button>
-            </div>
+            <PhotoEdit
+              key={photo.id}
+              src={photo.url}
+              size={photo.size}
+              onSize={(size) => setPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, size } : p)))}
+              onRemove={() => removePhoto(photo)}
+            />
           ))}
         </div>
       )}
@@ -162,6 +212,14 @@ export default function Composer({ year, onAdded, areaRef }) {
       {showBar && (
         <div className="composer__bar">
           <span className="composer__spacer" />
+          {endYear !== null && (
+            <span className="composer__span">
+              Span {formatSpan(year, endYear)}
+              <button type="button" aria-label="Make this a single year" onClick={onClearSpan}>
+                ×
+              </button>
+            </span>
+          )}
           {needsPassword && (
             <input
               type="password"

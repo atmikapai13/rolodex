@@ -2,6 +2,8 @@
 // (handy for developing the UI without a backend).
 
 import { log } from '../utils/log'
+import { detectCountries } from '../utils/countries'
+import { parsePhoto, withSize } from '../utils/photo'
 
 const URL = import.meta.env.VITE_SUPABASE_URL
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -25,19 +27,42 @@ export const savePassword = (pw) => localStorage.setItem(PASSWORD_KEY, pw)
 export const forgetPassword = () => localStorage.removeItem(PASSWORD_KEY)
 
 // Where to load a stored photo from (local-mode photos are already data: URLs).
-export const photoUrl = (path) =>
-  path.startsWith('data:') ? path : `${URL}/storage/v1/object/public/photos/${path}`
+export const photoUrl = (path) => {
+  const { base } = parsePhoto(path)
+  return base.startsWith('data:') ? base : `${URL}/storage/v1/object/public/photos/${base}`
+}
 
-export async function listEntries(year) {
+// The notes of one year, oldest first.
+export const listEntries = (year) => fetchEntries(`year=eq.${year}`, 'created_at.asc', (e) => e.year === year)
+
+// The notes of a range of years (both ends included), by year and then oldest first. Notes that are
+// spans which began earlier but run into the range ("1933-1942" in the 1940s) come first.
+export async function listEntriesRange(from, to) {
+  const inside = await fetchEntries(
+    `year=gte.${from}&year=lte.${to}`,
+    'year.asc,created_at.asc',
+    (e) => e.year >= from && e.year <= to,
+  )
+  const carried = await fetchEntries(
+    `year=lt.${from}&end_year=gte.${from}`,
+    'year.asc,created_at.asc',
+    (e) => e.year < from && e.end_year != null && e.end_year >= from,
+  ).catch(() => []) // no spans set up yet: nothing carries over
+  return [...carried, ...inside]
+}
+
+async function fetchEntries(filter, order, keep) {
   if (!isRemote) {
     return readLocal()
-      .filter((e) => e.year === year)
+      .filter(keep)
       .map((e) => ({ ...e, images: e.images ?? [] }))
-      .sort((a, b) => a.created_at.localeCompare(b.created_at)) // oldest first
+      .sort((a, b) => a.year - b.year || a.created_at.localeCompare(b.created_at))
   }
   const query = (cols) =>
-    fetch(`${URL}/rest/v1/entries?year=eq.${year}&select=${cols}&order=created_at.asc`, { headers })
-  let res = await query('id,year,body,images,created_at')
+    fetch(`${URL}/rest/v1/entries?${filter}&select=${cols}&order=${order}`, { headers })
+  let res = await query('id,year,end_year,countries,body,images,created_at')
+  if (res.status === 400) res = await query('id,year,end_year,body,images,created_at') // countries not set up yet
+  if (res.status === 400) res = await query('id,year,body,images,created_at') // spans not set up yet
   if (res.status === 400) {
     // the photos update to the database (supabase/setup.sql) hasn't been run yet: show text-only notes
     log('entries.images column missing: run supabase/setup.sql in the Supabase SQL Editor')
@@ -45,6 +70,20 @@ export async function listEntries(year) {
   }
   if (!res.ok) throw new Error('Could not load entries')
   return (await res.json()).map((e) => ({ images: [], ...e }))
+}
+
+// Notes that are spans: a Map of start year -> its furthest end year (empty if none, or not set up yet).
+export async function listEntrySpans() {
+  const out = new Map()
+  const add = (year, end) => end != null && out.set(year, Math.max(out.get(year) ?? end, end))
+  if (!isRemote) {
+    readLocal().forEach((e) => add(e.year, e.end_year))
+    return out
+  }
+  const res = await fetch(`${URL}/rest/v1/entries?select=year,end_year&end_year=not.is.null`, { headers })
+  if (!res.ok) return out // the end_year column isn't there yet: no spans
+  ;(await res.json()).forEach((r) => add(r.year, r.end_year))
+  return out
 }
 
 // Years that have at least one entry (a Set of numbers).
@@ -65,6 +104,43 @@ export async function listEntryYears() {
   return years
 }
 
+// A short glimpse of what is written in each year (a Map of year -> first line of its first note),
+// so the timeline can hint at the years that follow the selected one.
+export async function listSnippets() {
+  const rows = []
+  if (!isRemote) rows.push(...[...readLocal()].sort((a, b) => a.created_at.localeCompare(b.created_at)))
+  else {
+    const PAGE = 1000
+    for (let offset = 0; ; offset += PAGE) {
+      const res = await fetch(
+        `${URL}/rest/v1/entries?select=year,body&order=created_at.asc&limit=${PAGE}&offset=${offset}`,
+        { headers },
+      )
+      if (!res.ok) throw new Error('Could not load notes')
+      const page = await res.json()
+      rows.push(...page)
+      if (page.length < PAGE) break
+    }
+  }
+  const out = new Map()
+  for (const r of rows) {
+    // keep the line breaks (first few lines only)
+    const text = (r.body || '')
+      .split('\n')
+      .map((l) => l.replace(/[ \t]+/g, ' ').trim())
+      .join('\n')
+      .trim()
+      .split('\n')
+      .slice(0, 4)
+      .join('\n')
+      .slice(0, 400)
+    if (!text) continue // a photo with no words has nothing to show here
+    if (!out.has(r.year)) out.set(r.year, [])
+    out.get(r.year).push(text) // every note in the year, oldest first
+  }
+  return out
+}
+
 export class WrongPasswordError extends Error {}
 // An error whose message is fine to show the person typing.
 export class SaveError extends Error {}
@@ -77,6 +153,10 @@ const toDataUrl = (blob) =>
     reader.readAsDataURL(blob)
   })
 
+// "Could not save" plus the reason the server gave (a short code, and a database message if any)
+const reasonOf = (res, err) =>
+  `Could not save (${err.error ?? err.message ?? res.status}${err.detail ? `: ${String(err.detail).slice(0, 120)}` : ''})`
+
 const FRIENDLY = {
   too_many_photos: 'Up to 6 photos per note',
   photo_too_big: 'A photo is over 5 MB',
@@ -84,21 +164,39 @@ const FRIENDLY = {
   too_long: 'That note is too long',
 }
 
-// Change the text of an existing note (photos stay as they are). The password is checked every time.
-export async function updateEntry(id, body, password) {
+// Sends a database-function call that may carry the newer `p_countries` argument; if the database
+// hasn't been updated yet (supabase/setup.sql), the call is repeated without it.
+async function callRpc(name, args, countries) {
+  const post = (a) => fetch(`${URL}/rest/v1/rpc/${name}`, { method: 'POST', headers, body: JSON.stringify(a) })
+  if (!countries) return post(args)
+  const res = await post({ ...args, p_countries: countries })
+  return res.status === 404 || res.status === 400 ? post(args) : res
+}
+
+// Change the text of an existing note, and add photos to it if given (Blobs, already shrunk). Existing
+// photos stay as they are. The password is checked on the server.
+export async function updateEntry(id, body, password, photos = [], { sizes = [], images = null } = {}) {
   if (!isRemote) {
     const rows = readLocal()
     const row = rows.find((r) => r.id === id)
     if (!row) throw new SaveError('That note no longer exists')
     row.body = body.trim()
-    localStorage.setItem(LOCAL_KEY, JSON.stringify(rows))
+    row.countries = await detectCountries(row.body)
+    if (images) row.images = images // the same photos, maybe with new sizes
+    if (photos.length) {
+      const added = await Promise.all(photos.map(toDataUrl))
+      row.images = [...(row.images ?? []), ...added.map((u, i) => withSize(u, sizes[i]))]
+    }
+    try {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(rows))
+    } catch {
+      throw new SaveError('Local storage is full (photos are big in local mode)')
+    }
     return row
   }
-  const res = await fetch(`${URL}/rest/v1/rpc/update_entry`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ p_id: id, p_body: body, p_password: password }),
-  })
+  const countries = await detectCountries(body)
+  if (photos.length || images) return updateEntryWithPhotos(id, body, password, photos, sizes, images, countries)
+  const res = await callRpc('update_entry', { p_id: id, p_body: body, p_password: password }, countries)
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
     log('update_entry failed', { status: res.status, error: err.message || err.code })
@@ -110,14 +208,49 @@ export async function updateEntry(id, body, password) {
   return res.json()
 }
 
+// with new photos: the update-entry Edge Function checks the password, stores them, saves the note
+async function updateEntryWithPhotos(id, body, password, photos, sizes, images, countries) {
+  const form = new FormData()
+  form.append('id', String(id))
+  form.append('body', body)
+  form.append('password', password)
+  form.append('sizes', JSON.stringify(sizes))
+  if (countries.length) form.append('countries', JSON.stringify(countries)) // nothing to store: leave the column alone
+  if (images) form.append('images', JSON.stringify(images)) // existing photos, with their sizes
+  photos.forEach((blob, i) => form.append('files', blob, `photo-${i}.${blob.type === 'image/gif' ? 'gif' : 'jpg'}`))
+  let res
+  try {
+    res = await fetch(`${URL}/functions/v1/update-entry`, { method: 'POST', headers: authHeaders, body: form })
+  } catch {
+    log('update-entry request was blocked or failed: is the update-entry function deployed (with Verify JWT off)?')
+    throw new SaveError("Couldn't reach the upload function. Is update-entry deployed?")
+  }
+  if (res.status === 404) {
+    const err = await res.clone().json().catch(() => null)
+    if (err?.error === 'not_found') throw new SaveError('That note no longer exists')
+    log('update-entry function not found (404): deploy it in Supabase', { status: 404 })
+    throw new SaveError('Adding photos to an old note is not set up yet (deploy update-entry)')
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    log('update-entry function failed', { status: res.status, error: err.error ?? err.message, detail: err.detail })
+    if (err.error === 'wrong_password') throw new WrongPasswordError()
+    throw new SaveError(FRIENDLY[err.error] ?? reasonOf(res, err))
+  }
+  return res.json()
+}
+
 // photos: array of Blobs (already shrunk by compressImage)
-export async function addEntry(year, body, password, photos = []) {
+export async function addEntry(year, body, password, photos = [], sizes = [], endYear = null) {
+  const countries = await detectCountries(body)
   if (!isRemote) {
-    const images = await Promise.all(photos.map(toDataUrl))
+    const images = (await Promise.all(photos.map(toDataUrl))).map((u, i) => withSize(u, sizes[i]))
     const entry = {
       id: crypto.randomUUID(),
       year,
       body: body.trim(),
+      end_year: endYear,
+      countries,
       images,
       created_at: new Date().toISOString(),
     }
@@ -131,14 +264,17 @@ export async function addEntry(year, body, password, photos = []) {
 
   // text only: the database function checks the password
   if (photos.length === 0) {
-    const res = await fetch(`${URL}/rest/v1/rpc/add_entry`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ p_year: year, p_body: body, p_password: password }),
-    })
+    const res = await callRpc(
+      'add_entry',
+      { p_year: year, p_body: body, p_password: password, ...(endYear !== null && { p_end_year: endYear }) },
+      countries.length ? countries : null,
+    )
     if (!res.ok) {
       const err = await res.json().catch(() => ({}))
       if (err.message === 'wrong_password') throw new WrongPasswordError()
+      if (endYear !== null && (res.status === 404 || res.status === 400)) {
+        throw new SaveError('Spans need the database update: run supabase/setup.sql again')
+      }
       throw new Error('Could not save entry')
     }
     return { ...(await res.json()), images: [] }
@@ -149,6 +285,9 @@ export async function addEntry(year, body, password, photos = []) {
   form.append('year', String(year))
   form.append('body', body)
   form.append('password', password)
+  form.append('sizes', JSON.stringify(sizes))
+  if (countries.length) form.append('countries', JSON.stringify(countries)) // nothing to store: leave the column alone
+  if (endYear !== null) form.append('end_year', String(endYear))
   photos.forEach((blob, i) => form.append('files', blob, `photo-${i}.${blob.type === 'image/gif' ? 'gif' : 'jpg'}`))
   let res
   try {
@@ -170,7 +309,7 @@ export async function addEntry(year, body, password, photos = []) {
       detail: err.detail,
     })
     if (err.error === 'wrong_password') throw new WrongPasswordError()
-    throw new SaveError(FRIENDLY[err.error] ?? 'Could not save. Try again.')
+    throw new SaveError(FRIENDLY[err.error] ?? reasonOf(res, err))
   }
   return res.json()
 }

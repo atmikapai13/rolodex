@@ -1,0 +1,28 @@
+/* a staircase of faded hints, each under its own tick on the ruler; long ones wrap */
+.timeline-hints {
+  margin: 0.8rem 0 0; /* so the gap from the selected note to the first hint is the same as between hints */
+  padding: 0 0 4rem;
+  list-style: none;
+}
+
+.timeline-hints li {
+  white-space: pre-wrap; /* keeps the entry's line breaks; a long line wraps at the screen edge */
+  overflow-wrap: anywhere;
+  margin-right: 1.5rem;
+  min-width: 0;
+  line-height: 1.6;
+  padding: 0.9rem 0; /* a one-line entry is 3.5 line-heights tall, so rows sit evenly apart */
+  font-size: 0.95rem;
+  color: var(--ink-faint);
+}
+
+.timeline-hints li span { cursor: pointer; outline: none; }
+.timeline-hints li span:hover,
+.timeline-hints li span:focus-visible { color: #111827; }
+
+@media (max-width: 700px) {
+  .timeline-hints { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+}
+
+/* notes from the same year sit close together; the big gap is only between different years */
+.timeline-hints li.is-same-year { margin-top: calc(var(--hint-gap-same-year) - var(--hint-gap)); }

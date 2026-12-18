@@ -1,0 +1,27 @@
+/* bottom-left corner, in the page's left margin; the toggle buttons are bottom-right */
+.world-map {
+  position: fixed;
+  left: 1.25rem;
+  bottom: 1rem;
+  z-index: 5;
+  width: 200px;
+  height: auto;
+  padding: 6px 6px 6px 0;
+  box-sizing: content-box;
+  pointer-events: none;
+}
+
+.world-map path {
+  fill: none;
+  stroke: #111827;
+  stroke-width: 0.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.world-map path { stroke-width: 0.6px; opacity: 0.55; }
+.world-map path.is-lit { fill: #111827; opacity: 1; }
+
+/* desktop only */
+@media (max-width: 700px) {
+  .world-map { display: none; }
+}

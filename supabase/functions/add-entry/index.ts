@@ -25,6 +25,31 @@ const EXT: Record<string, string> = {
   'image/gif': 'gif',
 }
 
+
+// A photo's display size is stored after a "#" in its path ("2007/abc.jpg#s=m")
+const SIZES = ['s', 'm', 'l']
+const parseSizes = (raw: FormDataEntryValue | null): (string | null)[] => {
+  try {
+    const list = JSON.parse(String(raw ?? '[]'))
+    return Array.isArray(list) ? list.map((s) => (SIZES.includes(s) ? s : null)) : []
+  } catch {
+    return []
+  }
+}
+const withSize = (path: string, size: string | null | undefined) => (size ? `${path}#s=${size}` : path)
+
+// the map's country names a note is about (an array of short strings; optional)
+const parseCountries = (raw: FormDataEntryValue | null): string[] | null => {
+  if (raw === null) return null
+  try {
+    const list = JSON.parse(String(raw))
+    if (!Array.isArray(list)) return null
+    return list.filter((c) => typeof c === 'string' && c.length > 0 && c.length <= 60).slice(0, 80)
+  } catch {
+    return null
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405)
@@ -35,8 +60,15 @@ Deno.serve(async (req) => {
     const body = String(form.get('body') ?? '').trim()
     const password = String(form.get('password') ?? '')
     const files = form.getAll('files').filter((f): f is File => f instanceof File)
+    const sizes = parseSizes(form.get('sizes'))
+    const countries = parseCountries(form.get('countries')) ?? []
+    const endRaw = form.get('end_year')
+    const endYear = endRaw === null || endRaw === '' ? null : Number(endRaw) // optional: the note is a span
 
     if (!Number.isInteger(year) || year === 0 || year < -13_800_000_000 || year > 3000) {
+      return json({ error: 'bad_year' }, 400)
+    }
+    if (endYear !== null && (!Number.isInteger(endYear) || endYear === 0 || endYear <= year || endYear > 3000)) {
       return json({ error: 'bad_year' }, 400)
     }
     if (!body && files.length === 0) return json({ error: 'empty' }, 400)
@@ -76,7 +108,7 @@ Deno.serve(async (req) => {
 
     const { data, error } = await supabase
       .from('entries')
-      .insert({ year, body, images: paths })
+      .insert({ year, end_year: endYear, countries, body, images: paths.map((p, i) => withSize(p, sizes[i])) })
       .select()
       .single()
     if (error) {

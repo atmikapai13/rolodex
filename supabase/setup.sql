@@ -32,6 +32,16 @@ alter table public.entries drop constraint if exists entries_has_content;
 alter table public.entries add constraint entries_has_content
   check (char_length(body) <= 5000 and (char_length(body) > 0 or cardinality(images) > 0));
 
+-- a span: the note belongs to `year` and runs until end_year ("1929-1933, Great Depression"); optional
+alter table public.entries add column if not exists end_year bigint;
+alter table public.entries drop constraint if exists entries_end_year_check;
+alter table public.entries add constraint entries_end_year_check
+  check (end_year is null or (end_year between -13800000000 and 3000 and end_year <> 0 and end_year > year));
+
+-- countries the note is about, as the map's names ("France", "United States of America"); filled by the
+-- site when you add or edit a note. You can also edit it by hand in the Table Editor (e.g. {France,Algeria}).
+alter table public.entries add column if not exists countries text[] not null default '{}';
+
 create index if not exists entries_year_idx on public.entries (year, created_at desc);
 
 -- Anyone can read. Nobody can write directly.
@@ -42,8 +52,8 @@ create policy "anyone can read entries" on public.entries for select to anon usi
 
 grant select on public.entries to anon;
 revoke insert, update, delete on public.entries from anon, authenticated;
--- the add-entry Edge Function writes notes as service_role (not granted automatically on this project)
-grant select, insert on public.entries to service_role;
+-- the add-entry and update-entry Edge Functions write notes as service_role (not granted automatically on this project)
+grant select, insert, update on public.entries to service_role;
 
 -- Which years have entries (lets the wheel's random roll land on a year with notes).
 create or replace view public.entry_years as
@@ -67,7 +77,11 @@ revoke all on function public.check_password(text) from public, anon, authentica
 grant execute on function public.check_password(text) to service_role;
 
 -- ---------- adding a text-only note ----------
-create or replace function public.add_entry(p_year bigint, p_body text, p_password text)
+drop function if exists public.add_entry(bigint, text, text); -- replaced by newer versions
+drop function if exists public.add_entry(bigint, text, text, bigint);
+create or replace function public.add_entry(
+  p_year bigint, p_body text, p_password text, p_end_year bigint default null, p_countries text[] default '{}'
+)
 returns public.entries
 language plpgsql
 security definer
@@ -80,19 +94,20 @@ begin
     raise exception 'wrong_password';
   end if;
 
-  insert into public.entries (year, body)
-  values (p_year, trim(p_body))
+  insert into public.entries (year, body, end_year, countries)
+  values (p_year, trim(p_body), p_end_year, coalesce(p_countries, '{}'))
   returning * into new_row;
 
   return new_row;
 end;
 $$;
 
-revoke all on function public.add_entry(bigint, text, text) from public;
-grant execute on function public.add_entry(bigint, text, text) to anon;
+revoke all on function public.add_entry(bigint, text, text, bigint, text[]) from public;
+grant execute on function public.add_entry(bigint, text, text, bigint, text[]) to anon;
 
 -- ---------- editing a note's text ----------
-create or replace function public.update_entry(p_id bigint, p_body text, p_password text)
+drop function if exists public.update_entry(bigint, text, text);
+create or replace function public.update_entry(p_id bigint, p_body text, p_password text, p_countries text[] default null)
 returns public.entries
 language plpgsql
 security definer
@@ -105,7 +120,9 @@ begin
     raise exception 'wrong_password';
   end if;
 
-  update public.entries set body = trim(p_body) where id = p_id returning * into updated;
+  update public.entries
+    set body = trim(p_body), countries = coalesce(p_countries, countries) -- null = leave as it is
+    where id = p_id returning * into updated;
   if not found then
     raise exception 'not_found';
   end if;
@@ -114,8 +131,8 @@ begin
 end;
 $$;
 
-revoke all on function public.update_entry(bigint, text, text) from public;
-grant execute on function public.update_entry(bigint, text, text) to anon;
+revoke all on function public.update_entry(bigint, text, text, text[]) from public;
+grant execute on function public.update_entry(bigint, text, text, text[]) to anon;
 
 -- ---------- photo storage ----------
 -- Public bucket: anyone with a photo's link can view it. Uploads only happen through the

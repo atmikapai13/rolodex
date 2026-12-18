@@ -3,6 +3,19 @@
   line-height: 1.5;
   color: #1f2937;
   background: #f9fafb;
+
+  /* ---- shared design values: change them here and every component follows ---- */
+  --photo-w-s: 180px; /* photo sizes: Small / Medium / Large (each also never wider than the note column) */
+  --photo-w-m: 340px;
+  --photo-w-l: 400px;
+  --embed-w: 420px; /* YouTube videos in notes (16:9, never wider than the note column) */
+  --photo-max-h: 400px; /* photos with no chosen size are capped at this height */
+  --note-gap: 1.5rem; /* between notes on a page */
+  --note-gap-tight: 0.4rem; /* between the selected year's notes in the timeline */
+  --hint-gap: 1.8rem; /* between faded lines of different years (padding above + below each line) */
+  --hint-gap-same-year: 0.5rem; /* between faded lines of the same year */
+  --ink-faint: #7d838f; /* faded timeline lines */
+  --control-border: #d5d9e0;
 }
 
 * { box-sizing: border-box; }

@@ -1,0 +1,43 @@
+.yt-embed {
+  display: block;
+  width: min(var(--embed-w), 100%);
+  margin: 0.6rem 0 0.3rem;
+}
+
+.yt-embed iframe,
+.yt-embed__thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #111827;
+}
+
+.yt-embed__thumb { position: relative; padding: 0; cursor: pointer; }
+.yt-embed__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* black-and-white play button, the same visual language as the other round buttons */
+.yt-embed__play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.3);
+}
+.yt-embed__play::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: -9px 0 0 -6px;
+  border-style: solid;
+  border-width: 9px 0 9px 15px;
+  border-color: transparent transparent transparent #111827;
+}
+.yt-embed__thumb:hover .yt-embed__play { background: #fff; }

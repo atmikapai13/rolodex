@@ -1,0 +1,16 @@
+/* one note per row: the year (only on a year's first note) in a narrow column, the text beside it */
+.decade-note {
+  display: grid;
+  grid-template-columns: var(--year-col, 3rem) minmax(0, 1fr);
+  column-gap: 0.4rem;
+  align-items: baseline;
+}
+
+.decade-note__year {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.decade-note__body { min-width: 0; }
+.decade-note__body p { margin: 0; }

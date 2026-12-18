@@ -7,13 +7,15 @@
 
 .year-panel__page {
   display: grid;
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr); /* a long link can't push the page wider than the screen */
+  gap: var(--note-gap);
   max-width: 680px;
 }
 
 /* composer: no box, just a flashing yellow cursor */
 .composer textarea {
   display: block;
+  overflow-wrap: anywhere; /* long links wrap instead of running off the screen */
   width: 100%;
   min-height: 2rem;
   max-height: 60vh;
@@ -31,6 +33,8 @@
 
 .composer__bar {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 0.6rem;
   margin-top: 0.5rem;
@@ -121,12 +125,13 @@
   color: #111827;
 }
 
-.note a { color: #111827; text-decoration: underline; text-underline-offset: 2px; }
+.note a { color: #111827; text-decoration: underline; text-underline-offset: 2px; transition: color 0.15s; }
+.note a:hover, .note a:focus-visible { color: #0066cc; } /* the familiar hyperlink blue */
 
 .note__photos { display: grid; gap: 0.5rem; margin-top: 0.6rem; }
 .note p + .note__photos { margin-top: 0.75rem; }
 .note__photos a { display: block; width: fit-content; max-width: 100%; }
-.note__photos img { display: block; max-width: 100%; max-height: 480px; border-radius: 10px; }
+.note__photos img { display: block; max-width: 100%; max-height: var(--photo-max-h); border-radius: 10px; }
 
 /* tap a note's text to edit it */
 .note.is-editable p { cursor: text; }
@@ -146,3 +151,47 @@
 .note__save { border: 1.5px solid #111827; background: #111827; color: #fff; }
 .note__save:disabled { opacity: 0.4; cursor: default; }
 .note__cancel { border: 1.5px solid #111827; background: #fff; color: #111827; }
+
+/* an image is being dragged over the page: the note box lights up as the place it will land */
+.composer.is-dropping {
+  outline: 2px dashed #9aa3b2;
+  outline-offset: 8px;
+  border-radius: 6px;
+}
+
+/* photo sizes (Small / Medium / Large); photos saved before sizes existed keep the default look above */
+.note__photos img.size-s { width: min(var(--photo-w-s), 100%); max-height: none; }
+.note__photos img.size-m { width: min(var(--photo-w-m), 100%); max-height: none; }
+.note__photos img.size-l { width: min(var(--photo-w-l), 100%); max-height: none; }
+
+/* a photo being edited: shown at its page size, with the size toggle under it */
+.composer__thumbs { flex-direction: column; align-items: stretch; gap: 1rem; }
+.photo-edit { display: grid; gap: 0.4rem; max-width: 100%; justify-items: start; }
+.photo-edit__frame { position: relative; max-width: 100%; }
+.photo-edit__frame.size-s { width: min(var(--photo-w-s), 100%); }
+.photo-edit__frame.size-m { width: min(var(--photo-w-m), 100%); }
+.photo-edit__frame.size-l { width: min(var(--photo-w-l), 100%); }
+.photo-edit img { display: block; width: 100%; height: auto; border-radius: 10px; }
+.photo-edit__frame:not([class*='size-']) img { width: auto; max-width: 100%; max-height: var(--photo-max-h); }
+.photo-edit__remove {
+  position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: 50%; background: #111827; color: #fff; font-size: 1rem; line-height: 1; cursor: pointer;
+}
+.photo-edit__sizes { display: inline-flex; border: 1px solid var(--control-border); border-radius: 999px; overflow: hidden; }
+.photo-edit__sizes button {
+  border: 0; background: transparent; padding: 0.2rem 0.7rem; font: inherit; font-size: 0.75rem;
+  letter-spacing: 0.04em; color: #6b7280; cursor: pointer;
+}
+.photo-edit__sizes button + button { border-left: 1px solid var(--control-border); }
+.photo-edit__sizes button.is-on { background: #111827; color: #fff; }
+
+/* a note that is a span of years ("1929–1933") */
+.note__span { margin: 0 0 0.15rem; font-size: 0.8rem; letter-spacing: 0.05em; color: var(--ink-faint); }
+.composer__span {
+  /* same visual language as the photo button: black outline on white, 34px tall, fully rounded */
+  display: inline-flex; align-items: center; gap: 0.3rem; box-sizing: border-box; height: 34px; padding: 0 0.4rem 0 0.9rem;
+  border: 1.5px solid #111827; border-radius: 999px; background: #fff; color: #111827;
+  font-size: 0.875rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.composer__span button { border: 0; background: transparent; padding: 0 0.3rem; font: inherit; font-size: 1.1rem; line-height: 1; color: inherit; cursor: pointer; }
+.composer__span button:hover { color: #6b7280; }

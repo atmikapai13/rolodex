@@ -7,7 +7,7 @@
 .home--timeline { flex-direction: column; }
 
 /* the timeline sets --note-left so the notes start at the left edge of the selected year */
-.home--timeline .year-panel { padding-left: var(--note-left, 7vw); }
+.home--timeline .year-panel { padding-top: 1rem; padding-bottom: 0; padding-left: var(--note-left, 7vw); min-height: 0; } /* so the next year's preview sits right below */
 
 .home__panel {
   flex: 1;
@@ -29,6 +29,17 @@
   }
   .year-panel { padding: 1rem 1.25rem calc(56px + env(safe-area-inset-bottom)); }
   /* timeline view: the entry sits close under the selected year */
-  .home--timeline .year-panel { padding-top: 0.75rem; }
+  .home--timeline .year-panel { padding-top: 0.75rem; padding-bottom: 0; }
   .home--timeline .timeline { padding-top: calc(1.25rem + env(safe-area-inset-top)); }
+}
+
+/* while the ruler or wheel is moving, the previous year's note is gone (it comes back on landing) */
+.home__panel.is-spinning { visibility: hidden; }
+
+/* timeline: the notes of the selected year sit close together, like the faded ones below them */
+.home--timeline .year-panel__page { gap: var(--note-gap-tight); }
+
+/* desktop wheel: the first line of the entry lines up with the top of the big selected year */
+@media (min-width: 701px) {
+  .home--rolodex .year-panel { padding-top: 1.5rem; }
 }
