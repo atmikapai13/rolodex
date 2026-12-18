@@ -1,0 +1,26 @@
+/* covers the whole screen (the timeline stays mounted underneath); the block is centred both ways */
+.games-page {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: #f9fafb;
+  font-family: 'SF Pro Text', 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  color: #000;
+}
+
+.games-page__block { text-align: center; transform: translateY(-8vh); } /* a little above true centre */
+
+.games-page h1 {
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.games-page ul { margin: 0; padding: 0; list-style: none; }
+.games-page li { margin: 0.4rem 0; font-size: 1.1rem; }
+.games-page a { color: #000; text-decoration: none; }
+.games-page a:hover { color: #0066cc; }

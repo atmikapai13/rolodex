@@ -8,8 +8,9 @@
   height: auto;
   padding: 6px 6px 6px 0;
   box-sizing: content-box;
-  pointer-events: none;
+  cursor: pointer;
 }
+.world-map svg { display: block; width: 100%; height: auto; }
 
 .world-map path {
   fill: none;

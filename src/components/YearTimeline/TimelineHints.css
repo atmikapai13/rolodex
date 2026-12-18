@@ -9,6 +9,7 @@
   white-space: pre-wrap; /* keeps the entry's line breaks; a long line wraps at the screen edge */
   overflow-wrap: anywhere;
   margin-right: 1.5rem;
+  max-width: 40rem; /* a readable line length: long previews wrap here instead of running to the screen edge */
   min-width: 0;
   line-height: 1.6;
   padding: 0.9rem 0; /* a one-line entry is 3.5 line-heights tall, so rows sit evenly apart */

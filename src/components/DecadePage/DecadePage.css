@@ -14,3 +14,6 @@
 
 .decade-note__body { min-width: 0; }
 .decade-note__body p { margin: 0; }
+
+/* the selected decade's notes are as wide as the screen allows (the page's usual 680px cap is for the wheel) */
+.year-panel__page.decade-page { max-width: none; }
