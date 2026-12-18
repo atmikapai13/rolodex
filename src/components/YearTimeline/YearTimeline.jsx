@@ -3,8 +3,10 @@ import { formatTime } from '../../utils/time'
 import { eraFont } from '../../utils/eraFont'
 import './YearTimeline.css'
 
-const PIN = 0.07 // the selected year is pinned this far across the page (a fraction of its width); the notes start on the same line
 const PHONE_MAX_WIDTH = 700 // narrower than this the ruler is drawn at a tighter scale, so more years fit
+// the selected year is pinned this far across the page (a fraction of its width); the notes start on the
+// same line. Desktop sits a little further in from the left edge than the phone.
+const pinOf = (w) => (w > PHONE_MAX_WIDTH ? 0.09 : 0.07)
 // px between ticks (one tick = one year), and the closest two labelled years may sit (so labels never collide)
 const SCALE = { desktop: { tick: 12, minEntry: 100 }, phone: { tick: 4, minEntry: 46 } }
 const LINEAR_MAX_YEARS = 50 // gaps up to this are drawn year by year; bigger ones are compressed
@@ -70,8 +72,8 @@ export default function YearTimeline({ years, labels, selected, onSelect, onTick
 
   // ruler before the first year (so it can sit at the pin) and after the last, so it always spans the page
   const { tick: TICK, minEntry } = width > 0 && width <= PHONE_MAX_WIDTH ? SCALE.phone : SCALE.desktop
-  const leadTicks = Math.ceil((width * PIN) / TICK)
-  const tailTicks = Math.ceil((width * (1 - PIN)) / TICK)
+  const leadTicks = Math.ceil((width * pinOf(width)) / TICK)
+  const tailTicks = Math.ceil((width * (1 - pinOf(width))) / TICK)
   const { gaps, infos, xs, lead, tail } = useMemo(() => {
     if (!years.length) return { gaps: [], infos: [], xs: [], lead: null, tail: null }
     const gs = years.slice(1).map((y, i) => gapInfo(years[i], y, { tick: TICK, minEntry }))
@@ -116,7 +118,7 @@ export default function YearTimeline({ years, labels, selected, onSelect, onTick
   const drag = useRef(null)
   const live = useRef({})
   live.current = { years, xs, width, selected, onSelect, passing }
-  const pin = () => live.current.width * PIN
+  const pin = () => live.current.width * pinOf(live.current.width)
 
   const nearest = (x) => {
     const { xs: list } = live.current
@@ -210,9 +212,9 @@ export default function YearTimeline({ years, labels, selected, onSelect, onTick
     if (!width || !xs.length) return
     if (!trackRef.current.dataset.placed && i >= 0) {
       trackRef.current.dataset.placed = '1'
-      apply(xs[i] - width * PIN)
+      apply(xs[i] - width * pinOf(width))
     } else if (i >= 0 && !spinning.current && !drag.current) {
-      apply(xs[i] - width * PIN) // window resized or the list of years changed: stay pinned
+      apply(xs[i] - width * pinOf(width)) // window resized or the list of years changed: stay pinned
     }
   }, [years, width, xs])
 
@@ -238,20 +240,21 @@ export default function YearTimeline({ years, labels, selected, onSelect, onTick
     const label = boxRef.current?.querySelector('.timeline__year.is-selected .timeline__label')
     if (!label) return
     const half = label.offsetWidth / 2
-    const room = width * PIN - 16
+    const room = width * pinOf(width) - 16
     setLabelShift(half > room ? room : null)
-    document.documentElement.style.setProperty('--note-left', `${width * PIN - Math.min(half, room)}px`)
+    const offset = boxRef.current.offsetLeft // the ruler starts right of the corner map on desktop
+    document.documentElement.style.setProperty('--note-left', `${offset + width * pinOf(width) - Math.min(half, room)}px`)
     // where the next year's tick sits on the ruler, so its preview can sit right under it
     // the years after the selected one that are on screen, and where their ticks sit
     const i = years.indexOf(selected)
     const ticks = []
     if (i >= 0) {
       for (let j = i + 1; j < years.length; j++) {
-        const x = width * PIN + xs[j] - xs[i]
+        const x = width * pinOf(width) + xs[j] - xs[i]
         if (x > width - 24) break
         // the year's number is centered on its tick; the hint lines up with the number's left edge
         const w = boxRef.current?.querySelectorAll('.timeline__label')[j]?.offsetWidth ?? 0
-        ticks.push({ year: years[j], x, left: x - w / 2 })
+        ticks.push({ year: years[j], x, left: offset + x - w / 2 })
       }
     }
     onTicks?.(ticks)

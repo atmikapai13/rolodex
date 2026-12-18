@@ -1,12 +1,13 @@
-/* bottom-left corner, in the page's left margin; the toggle buttons are bottom-right */
+/* top-right corner; the ruler is narrowed to leave room and fades out into it
+   (see .timeline in YearTimeline.css; the sizes are --map-w and --map-right in index.css) */
 .world-map {
   position: fixed;
-  left: 1.25rem;
-  bottom: 1rem;
+  top: 0.9rem;
+  right: var(--map-right);
   z-index: 5;
-  width: 200px;
+  width: var(--map-w);
   height: auto;
-  padding: 6px 6px 6px 0;
+  padding: 6px;
   box-sizing: content-box;
   cursor: pointer;
 }

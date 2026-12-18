@@ -11,6 +11,15 @@
   mask-image: linear-gradient(90deg, #000 95%, transparent);
 }
 
+/* desktop: the ruler stops short of the map in the top-right corner and fades out into it */
+@media (min-width: 701px) {
+  .timeline {
+    margin-right: calc(var(--map-w) + var(--map-right) + 12px + 0.5rem);
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 90px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 90px), transparent);
+  }
+}
+
 .timeline__track {
   position: relative;
   display: flex;
@@ -89,7 +98,7 @@
 /* the selected year: much bigger and bold, with a taller mark */
 .timeline__year.is-selected { height: 42px; color: #111827; cursor: default; }
 .timeline__year.is-selected::before { width: 2px; left: -0.25px; }
-.timeline__year.is-selected .timeline__label { font-size: calc(2.1rem * var(--era-scale, 1)); }
+.timeline__year.is-selected .timeline__label { font-size: calc(2.4rem * var(--era-scale, 1)); }
 
 /* phone: a longer mark for the selected year, so its big number sits well below the neighbors' labels */
 @media (max-width: 700px) {
