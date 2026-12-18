@@ -20,6 +20,7 @@ const MAX_PHOTOS = 6
 export default function Composer({ year, endYear = null, onClearSpan, onAdded, areaRef }) {
   const [text, setText] = useState('')
   const [photos, setPhotos] = useState([]) // { id, blob, url, size }
+  const [country, setCountry] = useState('') // typed by hand, comma-separated
   const [password, setPassword] = useState(savedPassword())
   const [needsPassword, setNeedsPassword] = useState(isRemote && !savedPassword())
   const [error, setError] = useState('')
@@ -124,10 +125,11 @@ export default function Composer({ year, endYear = null, onClearSpan, onAdded, a
     setBusy(true)
     setError('')
     try {
-      const entry = await addEntry(year, text, password, photos.map((p) => p.blob), photos.map((p) => p.size), endYear)
+      const entry = await addEntry(year, text, password, photos.map((p) => p.blob), photos.map((p) => p.size), endYear, country)
       if (isRemote) savePassword(password)
       setNeedsPassword(false)
       setText('')
+      setCountry('')
       photos.forEach((p) => URL.revokeObjectURL(p.url))
       urlsRef.current = []
       setPhotos([])
@@ -232,6 +234,16 @@ export default function Composer({ year, endYear = null, onClearSpan, onAdded, a
             />
           )}
           {error && <span className="composer__error">{error}</span>}
+          <input
+            type="text"
+            className="composer__country"
+            value={country}
+            placeholder="Country"
+            aria-label="Country"
+            autoComplete="off"
+            onChange={(e) => setCountry(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && submit()}
+          />
           <button
             type="button"
             className="composer__photo"

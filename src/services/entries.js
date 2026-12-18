@@ -173,15 +173,22 @@ async function callRpc(name, args, countries) {
   return res.status === 404 || res.status === 400 ? post(args) : res
 }
 
+// The countries to save: the ones the text names, plus any typed into the country box (comma-separated).
+export async function countriesFor(body, typed = '') {
+  const found = await detectCountries(body)
+  const extra = String(typed).split(/[,;]/).map((c) => c.trim()).filter(Boolean)
+  return [...new Set([...found, ...extra])].sort()
+}
+
 // Change the text of an existing note, and add photos to it if given (Blobs, already shrunk). Existing
-// photos stay as they are. The password is checked on the server.
-export async function updateEntry(id, body, password, photos = [], { sizes = [], images = null } = {}) {
+// photos stay unless `images` lists the ones to keep (with their sizes): any left out are removed. The password is checked on the server.
+export async function updateEntry(id, body, password, photos = [], { sizes = [], images = null, typedCountries = '' } = {}) {
   if (!isRemote) {
     const rows = readLocal()
     const row = rows.find((r) => r.id === id)
     if (!row) throw new SaveError('That note no longer exists')
     row.body = body.trim()
-    row.countries = await detectCountries(row.body)
+    row.countries = await countriesFor(row.body, typedCountries)
     if (images) row.images = images // the same photos, maybe with new sizes
     if (photos.length) {
       const added = await Promise.all(photos.map(toDataUrl))
@@ -194,7 +201,7 @@ export async function updateEntry(id, body, password, photos = [], { sizes = [],
     }
     return row
   }
-  const countries = await detectCountries(body)
+  const countries = await countriesFor(body, typedCountries)
   if (photos.length || images) return updateEntryWithPhotos(id, body, password, photos, sizes, images, countries)
   const res = await callRpc('update_entry', { p_id: id, p_body: body, p_password: password }, countries)
   if (!res.ok) {
@@ -208,6 +215,34 @@ export async function updateEntry(id, body, password, photos = [], { sizes = [],
   return res.json()
 }
 
+// Delete a note (and its photos). The password is checked on the server, by the same function that edits.
+export async function deleteEntry(id, password) {
+  if (!isRemote) {
+    writeLocalFilter(id)
+    return
+  }
+  const form = new FormData()
+  form.append('id', String(id))
+  form.append('delete', '1')
+  form.append('password', password)
+  let res
+  try {
+    res = await fetch(`${URL}/functions/v1/update-entry`, { method: 'POST', headers: authHeaders, body: form })
+  } catch {
+    throw new SaveError("Couldn't reach the update function. Is update-entry deployed?")
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    if (err.error === 'wrong_password') throw new WrongPasswordError()
+    if (err.error === 'not_found') return // already gone
+    throw new SaveError(FRIENDLY[err.error] ?? reasonOf(res, err))
+  }
+}
+
+function writeLocalFilter(id) {
+  localStorage.setItem(LOCAL_KEY, JSON.stringify(readLocal().filter((r) => r.id !== id)))
+}
+
 // with new photos: the update-entry Edge Function checks the password, stores them, saves the note
 async function updateEntryWithPhotos(id, body, password, photos, sizes, images, countries) {
   const form = new FormData()
@@ -215,7 +250,7 @@ async function updateEntryWithPhotos(id, body, password, photos, sizes, images, 
   form.append('body', body)
   form.append('password', password)
   form.append('sizes', JSON.stringify(sizes))
-  if (countries.length) form.append('countries', JSON.stringify(countries)) // nothing to store: leave the column alone
+  form.append('countries', JSON.stringify(countries)) // always sent on an edit, so clearing the box clears them
   if (images) form.append('images', JSON.stringify(images)) // existing photos, with their sizes
   photos.forEach((blob, i) => form.append('files', blob, `photo-${i}.${blob.type === 'image/gif' ? 'gif' : 'jpg'}`))
   let res
@@ -241,8 +276,8 @@ async function updateEntryWithPhotos(id, body, password, photos, sizes, images, 
 }
 
 // photos: array of Blobs (already shrunk by compressImage)
-export async function addEntry(year, body, password, photos = [], sizes = [], endYear = null) {
-  const countries = await detectCountries(body)
+export async function addEntry(year, body, password, photos = [], sizes = [], endYear = null, typedCountries = '') {
+  const countries = await countriesFor(body, typedCountries)
   if (!isRemote) {
     const images = (await Promise.all(photos.map(toDataUrl))).map((u, i) => withSize(u, sizes[i]))
     const entry = {

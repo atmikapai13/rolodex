@@ -9,8 +9,10 @@ import {
   savePassword,
   savedPassword,
   updateEntry,
+  deleteEntry,
 } from '../../services/entries'
 import { formatShortcut, linkify } from '../../utils/linkify'
+import { detectCountries } from '../../utils/countries'
 import { compressImage } from '../../utils/image'
 import { DEFAULT_SIZE, parsePhoto, withSize } from '../../utils/photo'
 import PhotoEdit from './PhotoEdit'
@@ -23,13 +25,16 @@ const sizeClass = (path) => {
   return size ? `size-${size}` : undefined
 }
 
-function Note({ entry, editable, onSaved }) {
+function Note({ entry, editable, onSaved, onDeleted }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [photos, setPhotos] = useState([]) // new photos to add to this note: { id, blob, url, size }
+  const [country, setCountry] = useState('') // countries typed by hand (not just named in the text), comma-separated
+  const [confirmDelete, setConfirmDelete] = useState(false) // the Delete button asks once more
+  const [removed, setRemoved] = useState([]) // paths of photos already on this note that were crossed out
   const [sizes, setSizes] = useState({}) // sizes picked for the photos already on this note: path -> 's'|'m'|'l'
   const [dropping, setDropping] = useState(false) // an image is being dragged over the page
   const areaRef = useRef(null)
@@ -133,25 +138,57 @@ function Note({ entry, editable, onSaved }) {
     setError('')
     clearPhotos()
     setSizes({})
+    setRemoved([])
+    setConfirmDelete(false)
+    setCountry('')
+    // fill the box with the countries that were typed in, not the ones the text itself names
+    detectCountries(entry.body || '').then((found) =>
+      setCountry((entry.countries ?? []).filter((c) => !found.includes(c)).join(', ')),
+    )
     setPassword(savedPassword()) // the browser remembers the password once it has been entered
     setEditing(true)
   }
 
+  const remove = async () => {
+    if (busy || (isRemote && !password)) return
+    setBusy(true)
+    setError('')
+    try {
+      await deleteEntry(entry.id, password)
+      if (isRemote) savePassword(password)
+      onDeleted(entry)
+    } catch (e) {
+      setConfirmDelete(false)
+      if (e instanceof WrongPasswordError) {
+        forgetPassword()
+        setPassword('')
+        setError('Wrong password')
+      } else {
+        setError(e instanceof SaveError ? e.message : 'Could not delete')
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const save = async () => {
-    const hasImages = entry.images?.length > 0
+    const hasImages = (entry.images ?? []).some((p) => !removed.includes(p))
     if (busy || (!text.trim() && !hasImages && !photos.length) || (isRemote && !password)) return
     setBusy(true)
     setError('')
     try {
       // photos already on the note: send them back only if one of their sizes was changed
-      const kept = (entry.images ?? []).map((path) => withSize(parsePhoto(path).base, sizes[path] ?? parsePhoto(path).size))
-      const resized = kept.some((path, i) => path !== entry.images[i])
+      const kept = (entry.images ?? [])
+        .filter((path) => !removed.includes(path))
+        .map((path) => withSize(parsePhoto(path).base, sizes[path] ?? parsePhoto(path).size))
+      const resized = removed.length > 0 || kept.some((path) => !entry.images.includes(path))
       const row = await updateEntry(entry.id, text, password, photos.map((p) => p.blob), {
         sizes: photos.map((p) => p.size),
         images: resized ? kept : null,
+        typedCountries: country,
       })
       if (isRemote) savePassword(password)
-      onSaved({ ...entry, body: row.body, images: row.images ?? entry.images })
+      onSaved({ ...entry, body: row.body, images: row.images ?? entry.images, countries: row.countries ?? entry.countries })
       clearPhotos()
       setEditing(false)
     } catch (e) {
@@ -195,14 +232,15 @@ function Note({ entry, editable, onSaved }) {
               else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save()
             }}
           />
-          {(entry.images?.length > 0 || photos.length > 0) && (
+          {((entry.images ?? []).some((p) => !removed.includes(p)) || photos.length > 0) && (
             <div className="composer__thumbs">
-              {(entry.images ?? []).map((path) => (
+              {(entry.images ?? []).filter((path) => !removed.includes(path)).map((path) => (
                 <PhotoEdit
                   key={path}
                   src={photoUrl(path)}
                   size={sizes[path] ?? parsePhoto(path).size}
                   onSize={(size) => setSizes((prev) => ({ ...prev, [path]: size }))}
+                  onRemove={() => setRemoved((prev) => [...prev, path])}
                 />
               ))}
               {photos.map((photo) => (
@@ -220,6 +258,15 @@ function Note({ entry, editable, onSaved }) {
             </div>
           )}
           <div className="composer__bar">
+            <button
+              type="button"
+              className={`note__delete${confirmDelete ? ' is-sure' : ''}`}
+              disabled={busy}
+              onClick={() => (confirmDelete ? remove() : setConfirmDelete(true))}
+              onBlur={() => setConfirmDelete(false)}
+            >
+              {confirmDelete ? 'Really delete?' : 'Delete'}
+            </button>
             <span className="composer__spacer" />
             {isRemote && !savedPassword() && (
               <input
@@ -233,6 +280,16 @@ function Note({ entry, editable, onSaved }) {
               />
             )}
             {error && <span className="composer__error">{error}</span>}
+            <input
+            type="text"
+            className="composer__country"
+            value={country}
+            placeholder="Country"
+            aria-label="Country"
+            autoComplete="off"
+            onChange={(e) => setCountry(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && save()}
+          />
             <button type="button" className="note__cancel" onClick={() => setEditing(false)}>
               Cancel
             </button>
@@ -294,6 +351,10 @@ export default function YearPanel({ year, endYear = null, onClearSpan, onEntryAd
             key={entry.id}
             entry={entry}
             editable={!readOnly}
+            onDeleted={(gone) => {
+              setEntries((prev) => prev.filter((x) => x.id !== gone.id))
+              onEntryEdited?.()
+            }}
             onSaved={(updated) => {
               setEntries((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
               onEntryEdited?.()

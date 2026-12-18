@@ -57,6 +57,24 @@
 
 .composer__password:focus { border-color: #111827; }
 
+/* where the note happened: a small box beside the photo button */
+.composer__country {
+  flex: 0 1 130px;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 34px; /* same height as the round buttons beside it */
+  padding: 0 0.9rem;
+  border: 1.5px solid #111827; /* same thick black rim as the photo button */
+  border-radius: 999px;
+  outline: none;
+  background: #fff;
+  color: #111827;
+  font: inherit;
+  font-size: 1rem;
+}
+.composer__country::placeholder { color: #6b7280; }
+.composer__country:focus { box-shadow: 0 0 0 2px #e5e7eb; }
+
 .composer__error { color: #dc2626; font-size: 0.875rem; }
 
 .composer__submit,
@@ -148,6 +166,12 @@
   cursor: pointer;
 }
 
+.note__delete {
+  box-sizing: border-box; height: 34px; padding: 0 1rem; border-radius: 999px; font: inherit; font-size: 0.9375rem; cursor: pointer;
+  border: 1.5px solid #dc2626; background: #fff; color: #dc2626;
+}
+.note__delete.is-sure, .note__delete:hover { background: #dc2626; color: #fff; }
+.note__delete:disabled { opacity: 0.4; cursor: default; }
 .note__save { border: 1.5px solid #111827; background: #111827; color: #fff; }
 .note__save:disabled { opacity: 0.4; cursor: default; }
 .note__cancel { border: 1.5px solid #111827; background: #fff; color: #111827; }

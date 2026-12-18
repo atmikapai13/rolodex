@@ -99,14 +99,26 @@ Deno.serve(async (req) => {
     if (readError) return json({ error: 'server_error', detail: readError.message }, 500)
     if (!current) return json({ error: 'not_found' }, 404)
 
+    // delete the whole note, and the files of its photos
+    if (form.get('delete') === '1') {
+      const { error: delError } = await supabase.from('entries').delete().eq('id', id)
+      if (delError) return json({ error: 'save_failed', detail: delError.message }, 500)
+      const files = (current.images ?? []).map((p: string) => p.split('#s=')[0])
+      if (files.length) await supabase.storage.from('photos').remove(files)
+      return json({ deleted: true })
+    }
+
     let existing: string[] = current.images ?? []
+    let removed: string[] = []
     if (sent) {
-      // only the sizes may change: the same photos, nothing added or removed this way
+      // the photos kept, with their sizes: each must already be on the note, and any left out are removed
       const base = (p: string) => p.split('#s=')[0]
-      const same =
-        sent.length === existing.length &&
-        [...sent.map(base)].sort().join('|') === [...existing.map(base)].sort().join('|')
-      if (!same) return json({ error: 'bad_images' }, 400)
+      const have = existing.map(base)
+      const keep = sent.map(base)
+      if (new Set(keep).size !== keep.length || !keep.every((b) => have.includes(b))) {
+        return json({ error: 'bad_images' }, 400)
+      }
+      removed = have.filter((b) => !keep.includes(b))
       existing = sent.map((p) => {
         const [b, s] = p.split('#s=')
         return withSize(b, SIZES.includes(s) ? s : null)
@@ -142,6 +154,8 @@ Deno.serve(async (req) => {
       if (paths.length) await supabase.storage.from('photos').remove(paths)
       return json({ error: 'save_failed', detail: error.message }, 500)
     }
+    // the note is saved: delete the files of photos that were taken off it
+    if (removed.length) await supabase.storage.from('photos').remove(removed)
     return json(data)
   } catch (e) {
     return json({ error: 'server_error', detail: String(e) }, 500)
