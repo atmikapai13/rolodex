@@ -124,18 +124,28 @@ export async function listSnippets() {
   }
   const out = new Map()
   for (const r of rows) {
-    // keep the line breaks (first few lines only)
-    let text = (r.body || '')
+    // keep the line breaks: the first few lines of text (blank lines between them don't count)
+    const MAX_LINES = 4
+    const MAX_CHARS = 1000
+    const lines = (r.body || '')
       .split('\n')
       .map((l) => l.replace(/[ \t]+/g, ' ').trim())
-      .join('\n')
-      .trim()
-      .split('\n')
-      .slice(0, 4)
-      .join('\n')
-    // very long notes are cut at a word, with an ellipsis, so it's clear the preview isn't the whole note
-    const MAX_CHARS = 1000
-    if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS).replace(/\s+\S*$/, '') + '…'
+    while (lines.length && !lines[0]) lines.shift()
+    let kept = 0
+    let end = lines.length
+    for (let n = 0; n < lines.length; n++) {
+      if (lines[n] && ++kept > MAX_LINES) {
+        end = n
+        break
+      }
+    }
+    let cut = end < lines.length
+    let text = lines.slice(0, end).join('\n').trim()
+    if (text.length > MAX_CHARS) {
+      text = text.slice(0, MAX_CHARS).replace(/\s+\S*$/, '') // cut at a word
+      cut = true
+    }
+    if (cut) text += ' …' // so it's clear the preview isn't the whole note
     if (!text) continue // a photo with no words has nothing to show here
     if (!out.has(r.year)) out.set(r.year, [])
     out.get(r.year).push(text) // every note in the year, oldest first
