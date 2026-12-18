@@ -43,19 +43,23 @@
 
 .composer__spacer { flex: 1; }
 
+/* the password box looks like the country box: the same black rim, 34px tall like the round buttons */
 .composer__password {
   flex: 0 1 180px;
   min-width: 0;
-  padding: 0.35rem 0.8rem;
-  border: 1px solid #e5e7eb;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 0.9rem;
+  border: 1.5px solid #111827;
   border-radius: 999px;
   outline: none;
   background: #fff;
+  color: #111827;
   font: inherit;
   font-size: 1rem;
 }
-
-.composer__password:focus { border-color: #111827; }
+.composer__password::placeholder { color: #6b7280; }
+.composer__password:focus { box-shadow: 0 0 0 2px #e5e7eb; }
 
 /* where the note happened: a small box beside the photo button */
 .composer__country {

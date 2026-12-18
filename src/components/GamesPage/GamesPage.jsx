@@ -1,6 +1,6 @@
 import './GamesPage.css'
 
-// The page the corner map opens (#/games): a title and a list of links, centred on the screen.
+// The page the game icon in the bottom-right toggle opens (#/games): a title and a list of links, centred on the screen.
 // To add a game, add a line here.
 const GAMES = [
   { name: 'TimeGuessr', url: 'https://timeguessr.com/' },

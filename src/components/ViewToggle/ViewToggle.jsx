@@ -1,4 +1,11 @@
+import { useSyncExternalStore } from 'react'
 import './ViewToggle.css'
+
+const subscribe = (cb) => {
+  window.addEventListener('hashchange', cb)
+  return () => window.removeEventListener('hashchange', cb)
+}
+const onGamesPage = () => window.location.hash === '#/games'
 
 const stroke = {
   viewBox: '0 0 24 24',
@@ -12,27 +19,22 @@ const stroke = {
   'aria-hidden': true,
 }
 
-// Fixed bottom-right switch between the rolodex and the timeline. Always visible.
+// Fixed bottom-right: the timeline, the wheel (rolodex), then a link to the games page.
+// Always visible, also on top of the games page (where either view icon takes you back).
 export default function ViewToggle({ view, onChange }) {
+  const games = useSyncExternalStore(subscribe, onGamesPage)
+  const pick = (next) => {
+    if (games) window.location.hash = '' // leave the games page
+    onChange(next)
+  }
   return (
     <div className="view-toggle" role="group" aria-label="View">
       <button
         type="button"
-        title="Rolodex"
-        aria-label="Rolodex view"
-        aria-pressed={view === 'rolodex'}
-        onClick={() => onChange('rolodex')}
-      >
-        <svg {...stroke}>
-          <path d="M10 5h8M7 9.5h11M6 14h12M7 18.5h11" />
-        </svg>
-      </button>
-      <button
-        type="button"
         title="Timeline"
         aria-label="Timeline view"
-        aria-pressed={view === 'timeline'}
-        onClick={() => onChange('timeline')}
+        aria-pressed={!games && view === 'timeline'}
+        onClick={() => pick('timeline')}
       >
         <svg {...stroke}>
           <path d="M3 12h18" />
@@ -41,6 +43,23 @@ export default function ViewToggle({ view, onChange }) {
           <circle cx="17.5" cy="12" r="2" fill="currentColor" />
         </svg>
       </button>
+      <button
+        type="button"
+        title="Rolodex"
+        aria-label="Rolodex view"
+        aria-pressed={!games && view === 'rolodex'}
+        onClick={() => pick('rolodex')}
+      >
+        <svg {...stroke}>
+          <path d="M10 5h8M7 9.5h11M6 14h12M7 18.5h11" />
+        </svg>
+      </button>
+      <a href="#/games" title="Games" aria-label="Games" aria-current={games ? 'page' : undefined}>
+        <svg {...stroke}>
+          <path d="M6 11h4M8 9v4M15 12h.01M18 10h.01" />
+          <path d="M17.3 5H6.7a4 4 0 0 0-4 3.6C2.6 9.4 2 14.5 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.4-1.4A2 2 0 0 1 9.8 16h4.4a2 2 0 0 1 1.4.6L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.5-.6-6.6-.7-7.3A4 4 0 0 0 17.3 5Z" />
+        </svg>
+      </a>
     </div>
   )
 }

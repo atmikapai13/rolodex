@@ -24,7 +24,8 @@ table in step). All fonts are free Google Fonts, loaded in `index.html`.
 | 1965–1979  | Shrikhand              | groovy 60s and 70s             |
 | 1980–1994  | Press Start 2P         | 80s arcade pixels              |
 | 1995–2009  | VT323                  | early web, terminal            |
-| 2010 on    | Space Grotesk          | today, a geometric grotesque   |
+| 2010–2019  | Space Grotesk          | startup-era geometric grotesque |
+| 2020 on    | Geist                  | clean, current sans of today's software |
 
 Some faces look smaller or larger than others at the same size, so each has a `scale` in
 `eraFont.js` to even them out (for example VT323 is scaled up, Press Start 2P down).

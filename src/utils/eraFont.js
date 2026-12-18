@@ -18,7 +18,8 @@ const ERAS = [
   { until: 1980, family: '"Shrikhand"', weight: 400 }, // groovy 60s and 70s
   { until: 1995, family: '"Press Start 2P"', weight: 400, scale: 0.6 }, // 80s arcade pixels
   { until: 2010, family: '"VT323"', weight: 400, scale: 1.4 }, // early web, terminal
-  { until: Infinity, family: '"Space Grotesk"', weight: 600 }, // 2010 on: today's geometric grotesque
+  { until: 2020, family: '"Space Grotesk"', weight: 600 }, // the 2010s: startup-era geometric grotesque
+  { until: Infinity, family: '"Geist"', weight: 700 }, // the 2020s: clean, current sans of today's software
 ]
 
 export function eraFont(year) {
