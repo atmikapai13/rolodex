@@ -1,0 +1,30 @@
+[
+  {
+    "id": 5,
+    "year": 1932,
+    "body": "Aldous Huxley's *Brave New World* published.",
+    "images": [],
+    "created_at": "2026-12-17T17:12:41.200044+00:00"
+  },
+  {
+    "id": 35,
+    "year": 1932,
+    "body": "Nabokov's *Laughter in the Dark* published. (In Russian: Kamera Obskura)",
+    "images": [],
+    "created_at": "2026-12-18T04:38:49.719168+00:00"
+  },
+  {
+    "id": 24,
+    "year": 1933,
+    "body": "Franklin D. Roosevelt's Civilian Conservation Corps (CCC) program part of the New deal work-relief program to overcome Great Depression. \nPut ~3M young NEETs to work on public lands, forests, and parks. Earned a monthly wage of $30, $25 of which had to be sent home. $30 in 1933 = $746 in 2025\nThere's a specific kind of aesthetic surrounding CCC aka **parkitecture**: stonework, cabins in state parks, handcrafted over machine-grade because we're trying to employ as many as possible.",
+    "images": [],
+    "created_at": "2026-12-18T01:52:33.046258+00:00"
+  },
+  {
+    "id": 34,
+    "year": 1934,
+    "body": "Hays Code = self-censorship of motion pictures in America, banning sex, profanity, and drugs.",
+    "images": [],
+    "created_at": "2026-12-18T04:36:54.040874+00:00"
+  }
+]

@@ -1,0 +1,37 @@
+[
+  {
+    "id": 33,
+    "year": 1950,
+    "body": "Billy Wilder's *Sunset Boulevard* released.",
+    "images": [],
+    "created_at": "2026-12-18T04:33:48.449361+00:00"
+  },
+  {
+    "id": 8,
+    "year": 1953,
+    "body": "Nabokov’s *Lolita* published.",
+    "images": [],
+    "created_at": "2026-12-17T20:15:05.690093+00:00"
+  },
+  {
+    "id": 11,
+    "year": 1953,
+    "body": "Edmund Hillary and Tenzing Norgay mounted Mt. Everest! >,<",
+    "images": [],
+    "created_at": "2026-12-18T00:17:27.85307+00:00"
+  },
+  {
+    "id": 31,
+    "year": 1956,
+    "body": "**Rolodex** is a rotating desktop card file used to store names, phone numbers, and addresses. Patented in 1956 and became a staple of offices, newsrooms, and sales desks. Obsolete by aughts.",
+    "images": [],
+    "created_at": "2026-12-18T04:31:14.697486+00:00"
+  },
+  {
+    "id": 26,
+    "year": 1957,
+    "body": "Guru Dutt's [Pyaasa](https://en.wikipedia.org/wiki/Pyaasa) released. Konkani who larps as Bengali.",
+    "images": [],
+    "created_at": "2026-12-18T01:58:58.065886+00:00"
+  }
+]
