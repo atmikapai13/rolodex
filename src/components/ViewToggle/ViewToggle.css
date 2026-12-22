@@ -52,3 +52,10 @@
 @media (min-width: 701px) {
   .view-toggle { bottom: 6px; }
 }
+
+/* the menu button that unfolds the icons: phones only */
+.view-toggle .view-toggle__menu { display: none; }
+@media (max-width: 700px) {
+  .view-toggle .view-toggle__menu { display: inline-flex; }
+  .view-toggle:not(.is-open) > :not(.view-toggle__menu) { display: none; }
+}

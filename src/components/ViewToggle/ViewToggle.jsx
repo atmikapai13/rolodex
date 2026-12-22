@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import './ViewToggle.css'
 
 const subscribe = (cb) => {
@@ -20,18 +20,35 @@ const stroke = {
 }
 
 // Fixed bottom-right: the timeline, the wheel (rolodex), the morpheme page, then the games page.
-// Always visible, also on top of those pages (where either view icon takes you back).
+// Always visible, also on top of those pages (where either view icon takes you back). On a phone they
+// are folded behind a menu button.
 export default function ViewToggle({ view, onChange }) {
   const hash = useSyncExternalStore(subscribe, currentHash)
   const games = hash === '#/games'
   const morpheme = hash === '#/morpheme'
   const away = games || morpheme
+  const [open, setOpen] = useState(false) // phones: are the icons unfolded?
+  const root = useRef(null)
+  // a touch anywhere else folds them away again
+  useEffect(() => {
+    if (!open) return
+    const away = (e) => !root.current.contains(e.target) && setOpen(false)
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [open])
   const pick = (next) => {
     if (away) window.location.hash = '' // leave the page
     onChange(next)
   }
   return (
-    <div className="view-toggle" role="group" aria-label="View">
+    <div
+      ref={root}
+      className={`view-toggle${open ? ' is-open' : ''}`}
+      role="group"
+      aria-label="View"
+      // choosing one folds the menu away
+      onClick={(e) => !e.target.closest('.view-toggle__menu') && setOpen(false)}
+    >
       <button
         type="button"
         title="Timeline"
@@ -70,6 +87,9 @@ export default function ViewToggle({ view, onChange }) {
           <path d="M17.3 5H6.7a4 4 0 0 0-4 3.6C2.6 9.4 2 14.5 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.4-1.4A2 2 0 0 1 9.8 16h4.4a2 2 0 0 1 1.4.6L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.5-.6-6.6-.7-7.3A4 4 0 0 0 17.3 5Z" />
         </svg>
       </a>
+      <button type="button" className="view-toggle__menu" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <svg {...stroke}>{open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</svg>
+      </button>
     </div>
   )
 }

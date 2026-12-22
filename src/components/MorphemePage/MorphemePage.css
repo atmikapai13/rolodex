@@ -200,3 +200,18 @@
 /* stuck and empty: a steady orange cursor (the browser's own always blinks, so the stand-in takes over) */
 .morpheme-page__new.is-stuck textarea:placeholder-shown + .morpheme-page__caret { display: block; animation: none; }
 .morpheme-page .morpheme-page__new.is-stuck textarea:placeholder-shown { caret-color: transparent; }
+
+/* phone: a smaller box to type in, and where you learned it sits to the right, beside any tally */
+@media (max-width: 640px) {
+  .morpheme-page__new { --new-size: 2rem; }
+  .morpheme-page__line { column-gap: 0; }
+  .morpheme-page__from { text-align: right; }
+  .morpheme-page__count { margin-left: 0.75rem; }
+}
+
+/* back to the top: phones only, where the box doesn't stick. Drawn like the icons in the bottom corner */
+.morpheme-page__top { display: none; }
+@media (max-width: 640px) {
+  .morpheme-page__new { position: relative; top: 0; background: none; }
+  .morpheme-page__top { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 14px; z-index: 5; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 6px; background: #f9fafb; box-shadow: 0 0 14px 10px #f9fafb; color: #aeb3bc; cursor: pointer; }
+}

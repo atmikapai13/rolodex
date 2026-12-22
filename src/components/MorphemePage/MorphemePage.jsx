@@ -42,6 +42,7 @@ export default function MorphemePage() {
   const pageRef = useRef(null)
   const [stuck, setStuck] = useState(false) // the new-word box has reached the top and is staying there
   const newRef = useRef(null)
+  const [scrolled, setScrolled] = useState(false) // far enough down to offer the way back up (phones)
   const [asking, setAsking] = useState(null) // { id, field } of a mark waiting for the password
   const held = useRef(null) // { line, top }: the clicked line, and where it was on screen
   const reveal = useRef(null) // { id, entry }: just opened, to be scrolled into view
@@ -161,7 +162,7 @@ export default function MorphemePage() {
     const box = entry.getBoundingClientRect()
     const hidden = box.bottom - (page.getBoundingClientRect().bottom - 64) // clear of the fade and the corner icons
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (hidden > 0) page.scrollBy({ top: Math.min(hidden, box.top - newRef.current.offsetHeight), behavior: calm ? 'auto' : 'smooth' })
+    if (hidden > 0) page.scrollBy({ top: Math.min(hidden, box.top - (getComputedStyle(newRef.current).position === 'sticky' ? newRef.current.offsetHeight : 24)), behavior: calm ? 'auto' : 'smooth' })
   }, [open, lookups])
 
   const toggle = (w, line) => {
@@ -389,7 +390,8 @@ export default function MorphemePage() {
     <main
       ref={pageRef}
       className="morpheme-page"
-      onScroll={() => {
+      onScroll={(e) => {
+        setScrolled(e.currentTarget.scrollTop > 200)
         setStuck(newRef.current.getBoundingClientRect().top <= 1)
       }}
       // a click on the empty page puts the cursor back
@@ -397,6 +399,23 @@ export default function MorphemePage() {
         if (!e.target.closest('textarea, input, button, a, .details, .source, .morpheme-page__from')) areaRef.current?.focus({ preventScroll: true })
       }}
     >
+      {scrolled && (
+        <button
+          type="button"
+          className="morpheme-page__top"
+          aria-label="Back to top"
+          title="Back to top"
+          onClick={() => {
+            const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            areaRef.current?.focus({ preventScroll: true })
+            pageRef.current.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' })
+          }}
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 19V5M6 11l6-6 6 6" />
+          </svg>
+        </button>
+      )}
       <div className="morpheme-page__page">
         <div ref={newRef} className={`morpheme-page__new${stuck ? ' is-stuck' : ''}`}>
           <textarea

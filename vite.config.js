@@ -31,7 +31,7 @@ const offline = () => ({
   name: 'offline',
   apply: 'build',
   generateBundle(_, bundle) {
-    const files = ['./', 'favicon.svg', ...Object.keys(bundle).filter((f) => f !== 'index.html')]
+    const files = ['./', 'favicon.svg', 'apple-touch-icon.png', ...Object.keys(bundle).filter((f) => f !== 'index.html')]
     const code = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8')
     const version = createHash('sha256').update(files.join() + code).digest('hex').slice(0, 8)
     const source = code

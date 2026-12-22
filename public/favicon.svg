@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#111827"/><path d="M9 11h14M7 16h18M9 21h14" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <!-- after Piet Mondrian, Composition II in Red, Blue, and Yellow (1930) -->
+  <rect width="1000" height="1000" fill="#f2f0ea"/>
+  <rect y="279" width="722" height="721" fill="#d7191c"/>
+  <rect x="756" width="244" height="251" fill="#14207a"/>
+  <rect width="144" height="100" fill="#f2bc1b"/>
+  <path fill="#141414" d="M144 0h32v251h-32zM0 100h144v53H0zM0 251h1000v28H0zM722 0h34v1000h-34zM756 603h244v64H756z"/>
+</svg>
