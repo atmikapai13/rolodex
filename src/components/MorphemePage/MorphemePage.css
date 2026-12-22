@@ -215,3 +215,20 @@
   .morpheme-page__new { position: relative; top: 0; background: none; }
   .morpheme-page__top { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 14px; z-index: 5; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 6px; background: #f9fafb; box-shadow: 0 0 14px 10px #f9fafb; color: #aeb3bc; cursor: pointer; }
 }
+
+/* phone: the whole page scrolls, not a layer inside it, which is what makes Safari shrink its address
+   bar. The view underneath is kept (hidden, its corner icons still showing) so it's as you left it */
+@media (max-width: 640px) {
+  html:has(.morpheme-page), html:has(.morpheme-page) body, html:has(.morpheme-page) #root { height: auto; }
+  .layout__main:has(> .morpheme-page) { height: auto; overflow: visible; }
+  .layout__main:has(> .morpheme-page) > .home { position: fixed; inset: 0; z-index: 60; visibility: hidden; }
+  .layout__main:has(> .morpheme-page) .view-toggle { visibility: visible; }
+  .morpheme-page { position: relative; min-height: 100dvh; overflow: visible; }
+}
+
+/* phone: where you learned it (a book, a link, an email) starts at the left, under the word */
+@media (max-width: 640px) {
+  .morpheme-page__from:not(.is-open) { text-align: left; }
+  .morpheme-page__tail .source { padding-left: 1.25rem; padding-top: 2rem; text-align: left; }
+  .morpheme-page .source__input, .source__recent button { text-align: left; }
+}

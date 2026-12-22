@@ -142,13 +142,25 @@ export default function MorphemePage() {
     syncRef.current = sync
   })
 
+  // what scrolls: this layer, or on phones the whole page (so that Safari tucks its address bar away)
+  const scroller = () => (getComputedStyle(pageRef.current).overflowY === 'visible' ? document.scrollingElement : pageRef.current)
+  useEffect(() => {
+    const onScroll = () => {
+      setScrolled(scroller().scrollTop > 200)
+      setStuck(newRef.current.getBoundingClientRect().top <= 1)
+    }
+    const targets = [window, pageRef.current]
+    targets.forEach((t) => t.addEventListener('scroll', onScroll, { passive: true }))
+    return () => targets.forEach((t) => t.removeEventListener('scroll', onScroll))
+  }, [])
+
   // Opening one word closes another, which may be above it and long: scroll by the difference, so
   // the word you clicked doesn't move. (Before the screen is repainted, so there's no flicker.)
   useLayoutEffect(() => {
     if (!held.current) return
     const { line, top } = held.current
     held.current = null
-    if (line.isConnected) pageRef.current.scrollTop += line.getBoundingClientRect().top - top
+    if (line.isConnected) scroller().scrollTop += line.getBoundingClientRect().top - top
   }, [open])
 
   // A word opened near the bottom glides up until all its details show (or its line reaches the top,
@@ -160,9 +172,9 @@ export default function MorphemePage() {
     if (id !== open || !entry.isConnected) return
     const page = pageRef.current
     const box = entry.getBoundingClientRect()
-    const hidden = box.bottom - (page.getBoundingClientRect().bottom - 64) // clear of the fade and the corner icons
+    const hidden = box.bottom - (Math.min(page.getBoundingClientRect().bottom, window.innerHeight) - 64) // clear of the corner icons
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (hidden > 0) page.scrollBy({ top: Math.min(hidden, box.top - (getComputedStyle(newRef.current).position === 'sticky' ? newRef.current.offsetHeight : 24)), behavior: calm ? 'auto' : 'smooth' })
+    if (hidden > 0) scroller().scrollBy({ top: Math.min(hidden, box.top - (getComputedStyle(newRef.current).position === 'sticky' ? newRef.current.offsetHeight : 24)), behavior: calm ? 'auto' : 'smooth' })
   }, [open, lookups])
 
   const toggle = (w, line) => {
@@ -390,10 +402,6 @@ export default function MorphemePage() {
     <main
       ref={pageRef}
       className="morpheme-page"
-      onScroll={(e) => {
-        setScrolled(e.currentTarget.scrollTop > 200)
-        setStuck(newRef.current.getBoundingClientRect().top <= 1)
-      }}
       // a click on the empty page puts the cursor back
       onClick={(e) => {
         if (!e.target.closest('textarea, input, button, a, .details, .source, .morpheme-page__from')) areaRef.current?.focus({ preventScroll: true })
@@ -408,7 +416,7 @@ export default function MorphemePage() {
           onClick={() => {
             const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
             areaRef.current?.focus({ preventScroll: true })
-            pageRef.current.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' })
+            scroller().scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' })
           }}
         >
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
