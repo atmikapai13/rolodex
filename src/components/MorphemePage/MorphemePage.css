@@ -179,22 +179,24 @@
   .morpheme-page__count { display: flex; justify-content: flex-end; }
 }
 
-.morpheme-page__new textarea::placeholder { color: #c7ccd4; }
+.morpheme-page__new textarea::placeholder { color: #eaecef; }
 
-/* phones and desktops alike: the box being typed in is big and starts 30% of the way down, and the list
-   fades out at the bottom of the window. (The size shrinks on a narrow screen, so "type a word…" stays
+/* phones and desktops alike: the box being typed in is big and starts 30% of the way down. (The size shrinks on a narrow screen, so "type a word…" stays
    on one line.) */
-.morpheme-page { padding-bottom: 8rem; } /* room for the last one to scroll clear of the fade */
-.morpheme-page::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 8rem; background: linear-gradient(rgba(249, 250, 251, 0), #f9fafb 85%); pointer-events: none; }
 .morpheme-page__new { --new-size: min(4.5rem, 13vw); position: relative; margin-top: calc(30vh - 4rem); padding: 1rem 0 2rem; }
 .morpheme-page .morpheme-page__new textarea { font-size: var(--new-size); line-height: 1.3; }
 .morpheme-page__new .morpheme-page__caret { top: calc(1rem + var(--new-size) * 0.1); width: 3px; height: calc(var(--new-size) * 1.09); }
 
-/* back to the top, once you've scrolled down: drawn like the icons in the bottom corner (ViewToggle) */
-.morpheme-page__top { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: 14px; z-index: 5; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: rgba(249, 250, 251, 0.6); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #c4c8cf; cursor: pointer; transition: color 0.15s; }
-.morpheme-page__top svg { width: 16px; height: 16px; }
-.morpheme-page__top:hover { color: #6b7280; }
-@media (max-width: 700px) {
-  .morpheme-page__top { width: 36px; height: 36px; color: #aeb3bc; }
-  .morpheme-page__top svg { width: 20px; height: 20px; }
-}
+
+/* offline, or changes still to upload */
+.morpheme-page__status { margin: 0 0 0.75rem; font-size: 0.8rem; font-style: italic; color: var(--ink-faint); }
+
+/* the password box sits at the right, wherever on the page it turns up */
+.morpheme-page .morpheme-page__password { display: block; justify-self: end; margin-left: auto; text-align: right; }
+
+/* the box being typed in stays at the top once scrolled to, the list passing behind it, its cursor
+   no longer flashing. (-3rem undoes the page's top padding, which sticking would otherwise keep clear) */
+.morpheme-page__new { position: sticky; top: -3rem; z-index: 4; background: linear-gradient(#f9fafb 75%, rgba(249, 250, 251, 0)); }
+/* stuck and empty: a steady orange cursor (the browser's own always blinks, so the stand-in takes over) */
+.morpheme-page__new.is-stuck textarea:placeholder-shown + .morpheme-page__caret { display: block; animation: none; }
+.morpheme-page .morpheme-page__new.is-stuck textarea:placeholder-shown { caret-color: transparent; }

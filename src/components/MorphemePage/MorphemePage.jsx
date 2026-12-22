@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { forgetPassword, isRemote, savePassword, savedPassword, SaveError, WrongPasswordError } from '../../services/entries'
 import { DETAILS_VERSION, lookupMorpheme, splitNote, summaryOf, termOf } from '../../services/lookup'
-import { listMorphemes, saveDetails, saveLookup, saveMorpheme, saveSlang, saveSource, saveStarred, saveSummary } from '../../services/morphemes'
+import { listMorphemes, onPendingChanges, pendingChanges, uploadPending, saveDetails, saveLookup, saveMorpheme, saveSlang, saveSource, saveStarred, saveSummary } from '../../services/morphemes'
 import Details from './Details'
 import SlangIcon from './SlangIcon'
 import StarIcon from './StarIcon'
@@ -40,7 +40,8 @@ export default function MorphemePage() {
   const latest = useRef(new Map()) // id -> the newest lookup asked for, so a slow older one is ignored
   const areaRef = useRef(null)
   const pageRef = useRef(null)
-  const [scrolled, setScrolled] = useState(false) // far enough down to offer the way back up
+  const [stuck, setStuck] = useState(false) // the new-word box has reached the top and is staying there
+  const newRef = useRef(null)
   const [asking, setAsking] = useState(null) // { id, field } of a mark waiting for the password
   const held = useRef(null) // { line, top }: the clicked line, and where it was on screen
   const reveal = useRef(null) // { id, entry }: just opened, to be scrolled into view
@@ -48,6 +49,12 @@ export default function MorphemePage() {
   const [sure, setSure] = useState(null) // the id whose delete has been pressed once
   const clickTimer = useRef(0) // a single click waits a moment, in case it's the first of a double
   useEffect(() => () => clearTimeout(clickTimer.current), [])
+
+  const [online, setOnline] = useState(() => navigator.onLine)
+  const [pending, setPending] = useState(pendingChanges) // changes still to be uploaded
+  const [refused, setRefused] = useState(false) // the upload stopped on a wrong password
+  const syncRef = useRef(null) // the latest `sync`, for the listeners below
+  useEffect(() => onPendingChanges(setPending), [])
 
   useEffect(() => {
     listMorphemes()
@@ -57,6 +64,22 @@ export default function MorphemePage() {
         logError('loading morphemes failed', e)
         setError(e instanceof SaveError ? e.message : 'Could not load morphemes')
       })
+      .then(() => syncRef.current?.())
+  }, [])
+
+  // try uploading when the connection returns, when you come back to the page, and now and then
+  useEffect(() => {
+    const retry = () => {
+      setOnline(navigator.onLine)
+      if (document.visibilityState === 'visible') syncRef.current?.()
+    }
+    const timer = setInterval(retry, 30000)
+    const events = [[window, 'online'], [window, 'offline'], [document, 'visibilitychange']]
+    events.forEach(([on, name]) => on.addEventListener(name, retry))
+    return () => {
+      clearInterval(timer)
+      events.forEach(([on, name]) => on.removeEventListener(name, retry))
+    }
   }, [])
 
   // fills in a morpheme's details; the morpheme itself is already saved, whatever happens here
@@ -92,6 +115,32 @@ export default function MorphemePage() {
     }
   }
 
+  // upload what was changed offline, then look up the morphemes that were new
+  const sync = async () => {
+    if (!pendingChanges() || !password || refused) return
+    await send(password)
+  }
+  const send = async (pw) => {
+    try {
+      const added = await uploadPending(pw)
+      setRefused(false)
+      setError('')
+      for (const w of added) await lookUp(w.id, w.body, pw)
+    } catch (e) {
+      logError('uploading changes failed', e)
+      if (e instanceof WrongPasswordError) {
+        forgetPassword()
+        setRefused(true)
+        setPassword('')
+        setNeedsPassword(true)
+      }
+      setError(e instanceof WrongPasswordError ? 'Wrong password' : e instanceof SaveError ? e.message : 'Could not upload. Try again.')
+    }
+  }
+  useEffect(() => {
+    syncRef.current = sync
+  })
+
   // Opening one word closes another, which may be above it and long: scroll by the difference, so
   // the word you clicked doesn't move. (Before the screen is repainted, so there's no flicker.)
   useLayoutEffect(() => {
@@ -110,9 +159,9 @@ export default function MorphemePage() {
     if (id !== open || !entry.isConnected) return
     const page = pageRef.current
     const box = entry.getBoundingClientRect()
-    const hidden = box.bottom - (page.getBoundingClientRect().bottom - 112) // clear of the fade and the corner icons
+    const hidden = box.bottom - (page.getBoundingClientRect().bottom - 64) // clear of the fade and the corner icons
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (hidden > 0) page.scrollBy({ top: Math.min(hidden, box.top - 24), behavior: calm ? 'auto' : 'smooth' })
+    if (hidden > 0) page.scrollBy({ top: Math.min(hidden, box.top - newRef.current.offsetHeight), behavior: calm ? 'auto' : 'smooth' })
   }, [open, lookups])
 
   const toggle = (w, line) => {
@@ -340,31 +389,16 @@ export default function MorphemePage() {
     <main
       ref={pageRef}
       className="morpheme-page"
-      onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 200)}
+      onScroll={() => {
+        setStuck(newRef.current.getBoundingClientRect().top <= 1)
+      }}
       // a click on the empty page puts the cursor back
       onClick={(e) => {
         if (!e.target.closest('textarea, input, button, a, .details, .source, .morpheme-page__from')) areaRef.current?.focus({ preventScroll: true })
       }}
     >
-      {scrolled && (
-        <button
-          type="button"
-          className="morpheme-page__top"
-          aria-label="Back to top"
-          title="Back to top"
-          onClick={() => {
-            const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-            areaRef.current?.focus({ preventScroll: true })
-            pageRef.current.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' })
-          }}
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 19V5M6 11l6-6 6 6" />
-          </svg>
-        </button>
-      )}
       <div className="morpheme-page__page">
-        <div className="morpheme-page__new">
+        <div ref={newRef} className={`morpheme-page__new${stuck ? ' is-stuck' : ''}`}>
           <textarea
             ref={areaRef}
             autoFocus
@@ -381,6 +415,19 @@ export default function MorphemePage() {
         </div>
         {needsPassword && text && !editing && passwordBox(onEnter(add))}
         {error && <p className="morpheme-page__error" role="alert">{error}</p>}
+        {(!online || pending > 0) && (
+          <p className="morpheme-page__status" role="status">
+            {[!online && 'offline', pending > 0 && `${pending} ${pending === 1 ? 'change' : 'changes'} waiting to upload`].filter(Boolean).join(' · ')}
+          </p>
+        )}
+        {refused &&
+          passwordBox(
+            onEnter(() => {
+              savePassword(password)
+              setNeedsPassword(false)
+              send(password)
+            }),
+          )}
         {/* newest first, under the cursor */}
         {[...morphemes].reverse().map((w) => (
           <div key={w.id} className={open === w.id ? 'morpheme-page__entry is-open' : 'morpheme-page__entry'}>

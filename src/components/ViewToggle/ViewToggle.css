@@ -6,12 +6,11 @@
   z-index: 60; /* above the games page (50), so the icons stay there too */
   display: flex;
   gap: 0;
-  /* text scrolling underneath blurs out behind the icons instead of colliding with them */
+  /* text scrolling underneath fades into the page colour behind the icons, with no visible edge */
   padding: 2px;
   border-radius: 12px;
-  background: rgba(249, 250, 251, 0.6);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: #f9fafb;
+  box-shadow: 0 0 14px 10px #f9fafb;
 }
 
 .view-toggle button,
@@ -47,4 +46,9 @@
   .view-toggle a svg { width: 20px; height: 20px; }
   .view-toggle button[aria-pressed='true'],
   .view-toggle a[aria-current='page'] { color: #111827; }
+}
+
+/* desktop: tucked a little closer to the bottom edge */
+@media (min-width: 701px) {
+  .view-toggle { bottom: 6px; }
 }
