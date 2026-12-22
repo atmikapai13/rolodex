@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import Layout from './components/Layout/Layout'
 import GamesPage from './components/GamesPage/GamesPage'
+import MorphemePage from './components/MorphemePage/MorphemePage'
 import Home from './pages/Home'
 
 const subscribe = (cb) => {
@@ -10,12 +11,13 @@ const subscribe = (cb) => {
 const currentHash = () => window.location.hash
 
 export default function App() {
-  // the corner map links to #/games; the browser's Back button returns to the timeline
-  const showGames = useSyncExternalStore(subscribe, currentHash) === '#/games'
+  // the bottom-right icons link to #/games and #/morpheme; the browser's Back button returns
+  const hash = useSyncExternalStore(subscribe, currentHash)
   return (
     <Layout>
       <Home />
-      {showGames && <GamesPage />}
+      {hash === '#/games' && <GamesPage />}
+      {hash === '#/morpheme' && <MorphemePage />}
     </Layout>
   )
 }

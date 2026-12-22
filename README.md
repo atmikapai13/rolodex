@@ -12,6 +12,10 @@ cp .env.example .env   # add your Supabase URL + publishable key (or leave empty
 npm run dev
 ```
 
+The æ icon (bottom right) opens the morpheme page, for new vocabulary: each one is
+looked up (Wiktionary data, no key needed) and saved with its definitions. It needs the `morphemes` table from
+`supabase/setup.sql`.
+
 ## Backend (Supabase)
 
 1. Create a project, then run `supabase/setup.sql` in the SQL Editor (set your password in the

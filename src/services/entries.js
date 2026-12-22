@@ -18,7 +18,7 @@ const authHeaders = {
   apikey: KEY,
   ...(KEY?.startsWith('eyJ') ? { Authorization: `Bearer ${KEY}` } : {}),
 }
-const headers = { ...authHeaders, 'Content-Type': 'application/json' }
+export const headers = { ...authHeaders, 'Content-Type': 'application/json' }
 
 const readLocal = () => JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]')
 

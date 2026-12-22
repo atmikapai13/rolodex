@@ -11,6 +11,7 @@
 }
 
 .games-page__block { text-align: center; transform: translateY(-8vh); } /* a little above true centre */
+.games-page__section + .games-page__section { margin-top: 2rem; }
 
 .games-page h1 {
   margin: 0 0 1rem;

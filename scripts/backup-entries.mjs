@@ -50,6 +50,27 @@ for (const file of await readdir(OUT)) {
 for (const [name, entries] of byDecade) {
   await writeFile(`${OUT}/${name}.json`, JSON.stringify(entries, null, 2) + '\n')
 }
+// vocabulary morphemes -> morphemes.json (404 = the morphemes table isn't set up yet)
+const morphemes = []
+for (let offset = 0; ; offset += PAGE) {
+  const query = (cols) =>
+    fetch(`${URL}/rest/v1/morphemes?select=${cols}&order=created_at.asc,id.asc&limit=${PAGE}&offset=${offset}`, { headers })
+  let res = await query('id,body,summary,source,details,created_at,slang,starred,lookups,looked_at')
+  if (res.status === 400) res = await query('id,body,summary,source,details,created_at') // no marks or counts yet
+  if (res.status === 400) res = await query('id,body,summary,details,created_at') // no source column yet
+  if (res.status === 400) res = await query('id,body,created_at') // the newer columns aren't set up yet
+  if (res.status === 404) break
+  if (!res.ok) {
+    console.error(`Supabase responded ${res.status}: ${await res.text()}`)
+    process.exit(1)
+  }
+  const rows = await res.json()
+  morphemes.push(...rows)
+  if (rows.length < PAGE) break
+}
+if (morphemes.length) await writeFile(`${OUT}/morphemes.json`, JSON.stringify(morphemes, null, 2) + '\n')
+else await rm(`${OUT}/morphemes.json`, { force: true })
+
 // always changes, so the weekly run leaves a commit and the repo stays "active"
 await writeFile(`${OUT}/last-backup.txt`, new Date().toISOString() + '\n')
 

@@ -1,7 +1,7 @@
 /* one note per row: the year (only on a year's first note) in a narrow column, the text beside it */
 .decade-note {
   display: grid;
-  grid-template-columns: var(--year-col, 3rem) minmax(0, 1fr);
+  grid-template-columns: var(--year-col, 3rem) minmax(0, 40rem); /* a readable line length, like the faded previews */
   column-gap: 0.4rem;
   align-items: baseline;
 }
@@ -15,5 +15,5 @@
 .decade-note__body { min-width: 0; }
 .decade-note__body p { margin: 0; }
 
-/* the selected decade's notes are as wide as the screen allows (the page's usual 680px cap is for the wheel) */
+/* each note's width is capped by its text column above, not by the page (the 680px cap is for the wheel) */
 .year-panel__page.decade-page { max-width: none; }

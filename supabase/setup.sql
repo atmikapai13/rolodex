@@ -134,6 +134,193 @@ $$;
 revoke all on function public.update_entry(bigint, text, text, text[]) from public;
 grant execute on function public.update_entry(bigint, text, text, text[]) to anon;
 
+-- ---------- vocabulary morphemes ----------
+create table if not exists public.morphemes (
+  id         bigint generated always as identity primary key,
+  body       text not null check (char_length(body) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+
+-- Anyone can read. Nobody can write directly.
+alter table public.morphemes enable row level security;
+drop policy if exists "anyone can read morphemes" on public.morphemes;
+create policy "anyone can read morphemes" on public.morphemes for select to anon using (true);
+grant select on public.morphemes to anon;
+revoke insert, update, delete on public.morphemes from anon, authenticated;
+
+-- dictionary details (definitions, pronunciation, origin...), filled in by the site's lookup
+alter table public.morphemes add column if not exists details jsonb;
+-- the synonym or few words shown after a morpheme ("umbrage: offense"). Filled from the dictionary; reword it in
+-- the Table Editor if you like. Changing the morpheme on the site clears it.
+alter table public.morphemes add column if not exists summary text;
+-- where you learned it: a note or a link (optional)
+alter table public.morphemes add column if not exists source text;
+-- marked as slang (the urban dictionary kind)
+alter table public.morphemes add column if not exists slang boolean not null default false;
+-- starred as a favourite
+alter table public.morphemes add column if not exists starred boolean not null default false;
+-- how many times you've looked it up (adding it is the first), and when you last did
+alter table public.morphemes add column if not exists lookups int not null default 1;
+alter table public.morphemes add column if not exists looked_at timestamptz;
+
+-- p_id null adds a morpheme; otherwise changes it, and an empty p_body deletes it
+create or replace function public.save_morpheme(p_id bigint, p_body text, p_password text)
+returns public.morphemes
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  saved public.morphemes;
+begin
+  if not public.check_password(p_password) then
+    raise exception 'wrong_password';
+  end if;
+
+  if p_id is null then
+    insert into public.morphemes (body) values (trim(p_body)) returning * into saved;
+  elsif trim(p_body) = '' then
+    delete from public.morphemes where id = p_id returning * into saved;
+  else
+    update public.morphemes
+      set body = trim(p_body), summary = case when body = trim(p_body) then summary end
+      where id = p_id returning * into saved;
+  end if;
+
+  return saved;
+end;
+$$;
+
+revoke all on function public.save_morpheme(bigint, text, text) from public;
+grant execute on function public.save_morpheme(bigint, text, text) to anon;
+
+create or replace function public.save_morpheme_details(p_id bigint, p_details jsonb, p_password text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.check_password(p_password) then
+    raise exception 'wrong_password';
+  end if;
+  if pg_column_size(p_details) > 50000 then
+    raise exception 'too_long';
+  end if;
+
+  -- a summary reworded by hand is kept; one the dictionary made is replaced
+  update public.morphemes
+    set details = p_details,
+        summary = case
+          when summary is null or summary = details ->> 'summary' then p_details ->> 'summary'
+          else summary
+        end
+    where id = p_id;
+end;
+$$;
+
+revoke all on function public.save_morpheme_details(bigint, jsonb, text) from public;
+grant execute on function public.save_morpheme_details(bigint, jsonb, text) to anon;
+
+-- your own words for the grey text beside a morpheme; null goes back to the dictionary's
+create or replace function public.save_morpheme_summary(p_id bigint, p_summary text, p_password text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.check_password(p_password) then
+    raise exception 'wrong_password';
+  end if;
+  if char_length(p_summary) > 2000 then
+    raise exception 'too_long';
+  end if;
+
+  update public.morphemes
+    set summary = coalesce(nullif(trim(p_summary), ''), details ->> 'summary')
+    where id = p_id;
+end;
+$$;
+
+revoke all on function public.save_morpheme_summary(bigint, text, text) from public;
+grant execute on function public.save_morpheme_summary(bigint, text, text) to anon;
+
+create or replace function public.save_morpheme_source(p_id bigint, p_source text, p_password text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.check_password(p_password) then
+    raise exception 'wrong_password';
+  end if;
+  if char_length(p_source) > 2000 then
+    raise exception 'too_long';
+  end if;
+
+  update public.morphemes set source = nullif(trim(p_source), '') where id = p_id;
+end;
+$$;
+
+revoke all on function public.save_morpheme_source(bigint, text, text) from public;
+grant execute on function public.save_morpheme_source(bigint, text, text) to anon;
+
+create or replace function public.save_morpheme_slang(p_id bigint, p_slang boolean, p_password text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.check_password(p_password) then
+    raise exception 'wrong_password';
+  end if;
+
+  update public.morphemes set slang = coalesce(p_slang, false) where id = p_id;
+end;
+$$;
+
+revoke all on function public.save_morpheme_slang(bigint, boolean, text) from public;
+grant execute on function public.save_morpheme_slang(bigint, boolean, text) to anon;
+
+create or replace function public.save_morpheme_starred(p_id bigint, p_starred boolean, p_password text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.check_password(p_password) then
+    raise exception 'wrong_password';
+  end if;
+
+  update public.morphemes set starred = coalesce(p_starred, false) where id = p_id;
+end;
+$$;
+
+revoke all on function public.save_morpheme_starred(bigint, boolean, text) from public;
+grant execute on function public.save_morpheme_starred(bigint, boolean, text) to anon;
+
+create or replace function public.save_morpheme_lookup(p_id bigint, p_password text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.check_password(p_password) then
+    raise exception 'wrong_password';
+  end if;
+
+  update public.morphemes set lookups = lookups + 1, looked_at = now() where id = p_id;
+end;
+$$;
+
+revoke all on function public.save_morpheme_lookup(bigint, text) from public;
+grant execute on function public.save_morpheme_lookup(bigint, text) to anon;
+
 -- ---------- photo storage ----------
 -- Public bucket: anyone with a photo's link can view it. Uploads only happen through the
 -- add-entry Edge Function (after it checks the password), never directly from the browser.

@@ -1,4 +1,3 @@
-import { useLayoutEffect, useRef } from 'react'
 import { inline } from '../../utils/linkify'
 import { formatTime } from '../../utils/time'
 import './TimelineHints.css'
@@ -6,9 +5,8 @@ import './TimelineHints.css'
 // Under the selected page: faded lines previewing the buckets that follow (decades, centuries...),
 // each starting right under its own label on the ruler (left edges line up) and stepping down, so
 // the entries read together. The further away, the lighter the grey. Click one to go to that bucket.
-// Only as many lines as fit the height of the screen are shown. A line that runs off the right
-// edge wraps onto the next line.
-const MAX_ROWS = 60
+// Every note of every bucket whose label is on the ruler is listed (the page scrolls if they don't fit).
+// A line that runs off the right edge wraps onto the next line.
 
 function Hint({ text, left, opacity, tight, onPick }) {
   return (
@@ -29,30 +27,14 @@ function Hint({ text, left, opacity, tight, onPick }) {
 
 // snippets: Map of bucket start -> [{ year, text }]
 export default function TimelineHints({ ticks, snippets, onPick }) {
-  const listRef = useRef(null)
   const rows = []
   ticks
     .filter((t) => snippets.get(t.year)?.length)
     .forEach((t, j) => snippets.get(t.year).forEach((s, k) => rows.push({ t, j, k, ...s })))
-  rows.splice(MAX_ROWS)
-
-  // hide the lines that would run past the bottom of the screen
-  useLayoutEffect(() => {
-    const list = listRef.current
-    if (!list) return
-    const fit = () => {
-      const limit = window.innerHeight - 24
-      for (const li of list.children) li.hidden = false
-      for (const li of list.children) li.hidden = li.getBoundingClientRect().bottom > limit
-    }
-    fit()
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
-  })
 
   if (!rows.length) return null
   return (
-    <ol ref={listRef} className="timeline-hints" aria-label="Following decades">
+    <ol className="timeline-hints" aria-label="Following decades">
       {rows.map(({ t, j, k, year, text }) => (
         <Hint
           key={`${t.year}-${k}`}
