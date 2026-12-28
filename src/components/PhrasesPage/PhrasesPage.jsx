@@ -14,6 +14,9 @@ import { useWaitingAdds, WaitingNote, WaitingStatus } from '../Waiting/Waiting'
 import '../YearPanel/YearPanel.css' // phrases look like the notes: .note, .note__date, .composer
 import './PhrasesPage.css'
 
+// on a phone, writing a new note takes over the screen (PhrasesPage.css), so it waits to be tapped
+const onPhone = () => window.matchMedia('(max-width: 700px)').matches
+
 // a text box as tall as its text, with its formatting buttons; Enter saves (or starts the next bullet
 // point, if you're in a list), Shift+Enter starts a new line
 function Box({ ref, value, onChange, onEnter, onEscape, ...rest }) {
@@ -21,8 +24,15 @@ function Box({ ref, value, onChange, onEnter, onEscape, ...rest }) {
   const area = ref ?? own
   useLayoutEffect(() => {
     const el = area.current
-    el.style.height = 'auto'
+    const scroller = el.closest(onPhone() ? '.phrases-page__new, .phrases-page' : '.phrases-page')
+    const top = scroller.scrollTop
+    el.style.height = 'auto' // to measure it; the page would jump up as it shrank, so its place is put back
     el.style.height = `${el.scrollHeight}px`
+    scroller.scrollTop = top
+    // writing at the end, the page follows (on a phone FormatBar sees to that)
+    if (onPhone() || document.activeElement !== el || el.selectionEnd < el.value.length) return
+    const under = el.getBoundingClientRect().bottom + 48 - scroller.getBoundingClientRect().bottom // 48: the buttons
+    if (under > 0) scroller.scrollBy(0, under)
   }, [area, value])
   return (
     <>
@@ -166,7 +176,8 @@ function Sheet({ onLock }) {
     const body = text.trim()
     if (!body || !(await save(null, body))) return
     setText((now) => (now.startsWith(text) ? now.slice(text.length).trimStart() : now)) // keep only what was typed while it was saving
-    areaRef.current?.focus()
+    if (onPhone()) areaRef.current?.blur() // back to the list, to see it there
+    else areaRef.current?.focus()
   }
 
   const finishEdit = async () => {
@@ -232,10 +243,14 @@ function Sheet({ onLock }) {
           ),
         )}
         {waiting.map((a, i) => <WaitingNote key={a.key} add={a} after={waiting[i - 1]?.at ?? phrases.at(-1)?.created_at} />)}
-        <div className="composer phrases-page__new">
+        <div
+          className="composer phrases-page__new"
+          // a tap on the blank part of the writing screen keeps the keyboard up
+          onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
+        >
           <AddedDate at={new Date().toISOString()} after={waiting.at(-1)?.at ?? phrases.at(-1)?.created_at} />
           <div className="phrases-page__box">
-            <Box ref={areaRef} autoFocus aria-label="New note" placeholder=" " value={text} onChange={setText} onEnter={add} />
+            <Box ref={areaRef} autoFocus={!onPhone()} aria-label="New note" placeholder=" " value={text} onChange={setText} onEnter={add} />
             {/* stands in for the real cursor while you aren't typing anywhere */}
             {!editing && <span className="phrases-page__caret" aria-hidden="true" />}
           </div>

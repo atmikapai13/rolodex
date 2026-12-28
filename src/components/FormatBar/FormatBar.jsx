@@ -51,7 +51,7 @@ export default function FormatBar({ areaRef, value, setValue, onSave }) {
       written.current = value
       if (el.selectionEnd < el.value.length) return // writing in the middle: the browser follows the cursor
       const under = el.getBoundingClientRect().bottom + 8 - top
-      if (under > 0) el.closest('.phrases-page, .home__panel')?.scrollBy(0, under)
+      if (under > 0) el.closest('.phrases-page__new, .phrases-page, .home__panel')?.scrollBy(0, under)
     }
     // the keyboard came up (or went): bring the whole note back into view
     const resized = () => {
