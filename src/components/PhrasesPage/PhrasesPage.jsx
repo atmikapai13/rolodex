@@ -250,6 +250,7 @@ function Sheet({ onLock }) {
 
 // all there is to see until the password is typed in
 function Lock({ onOpen }) {
+  const inputRef = useRef(null)
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -275,20 +276,26 @@ function Lock({ onOpen }) {
     }
   }
   return (
-    <main className="phrases-page phrases-page--locked">
+    <main className="phrases-page phrases-page--locked" onClick={() => inputRef.current.focus()}>
       <form onSubmit={open}>
-        <input
-          type="password"
-          className="composer__password"
-          autoFocus
-          value={password}
-          placeholder="Password"
-          aria-label="Password to see the notes"
-          autoComplete="current-password"
-          enterKeyHint="go"
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        {error && <p className="composer__error" role="alert">{error}</p>}
+        <label htmlFor="notes-password">Password?</label>
+        <div className="phrases-page__box">
+          <input
+            ref={inputRef}
+            id="notes-password"
+            type="password"
+            autoFocus
+            value={password}
+            autoComplete="current-password"
+            enterKeyHint="go"
+            onChange={(e) => {
+              setPassword(e.target.value)
+              setError('')
+            }}
+          />
+          {!password && <span className="phrases-page__caret" aria-hidden="true" />}
+        </div>
+        <p className="composer__error" role="alert">{error}</p>
       </form>
     </main>
   )

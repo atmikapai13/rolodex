@@ -26,11 +26,12 @@
 .phrases-page__new textarea:not(:placeholder-shown) ~ .phrases-page__caret { display: none; }
 @keyframes phrases-blink { 50% { opacity: 0; } }
 
-/* before the password: nothing but its box */
-.phrases-page--locked { display: grid; place-items: center; cursor: default; }
-.phrases-page--locked form { display: grid; justify-items: center; gap: 0.6rem; }
-.phrases-page--locked .composer__password { width: 200px; }
-.phrases-page--locked .composer__error { margin: 0; }
+/* before the password: only the question, and a cursor under it, like a new note */
+.phrases-page--locked { display: grid; place-items: center; }
+.phrases-page--locked form { width: 11rem; }
+.phrases-page--locked label { color: #aeb3bc; }
+.phrases-page--locked input { display: block; width: 100%; padding: 0.1rem 0; border: 0; outline: 0; background: none; color: #111827; font: inherit; caret-color: #ff9f0a; }
+.phrases-page--locked .composer__error { min-height: 1.5rem; margin: 0.4rem 0 0; }
 
 @media (max-width: 640px) {
   .phrases-page { padding-left: 1.25rem; padding-right: 1.25rem; }

@@ -4,6 +4,10 @@ A year wheel (like a slot machine) on the left and a Notes-style page for the se
 right. Switch to the timeline view for a ruler of the years that have notes. Built with React + Vite;
 notes live in Supabase, and the site is hosted on GitHub Pages.
 
+A first visit opens on a landing page (`#/new`): the site's Mondrian icon, filling the window, where each block
+leads to a page and hovering over one reveals what's behind it. Someone new who follows a link to a certain page sees the painting
+first too, with only that page's block to click.
+
 ## Run it
 
 ```
