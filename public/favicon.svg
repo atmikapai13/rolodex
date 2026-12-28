@@ -1,8 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
   <!-- after Piet Mondrian, Composition II in Red, Blue, and Yellow (1930) -->
+  <!-- the black frame, as thick as the widest line, so the icon stands out on a pale tab -->
+  <rect width="1000" height="1000" fill="#141414"/>
+  <g transform="translate(64 64) scale(0.872)">
   <rect width="1000" height="1000" fill="#f2f0ea"/>
   <rect y="279" width="722" height="721" fill="#d7191c"/>
   <rect x="756" width="244" height="251" fill="#14207a"/>
   <rect width="144" height="100" fill="#f2bc1b"/>
   <path fill="#141414" d="M144 0h32v251h-32zM0 100h144v53H0zM0 251h1000v28H0zM722 0h34v1000h-34zM756 603h244v64H756z"/>
+  </g>
 </svg>

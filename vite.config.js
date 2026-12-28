@@ -33,7 +33,9 @@ const offline = () => ({
   generateBundle(_, bundle) {
     const files = ['./', 'favicon.svg', 'apple-touch-icon.png', ...Object.keys(bundle).filter((f) => f !== 'index.html')]
     const code = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8')
-    const version = createHash('sha256').update(files.join() + code).digest('hex').slice(0, 8)
+    // the icons keep their names when redrawn, so what's in them counts too
+    const icons = ['favicon.svg', 'apple-touch-icon.png'].map((f) => readFileSync(new URL(`./public/${f}`, import.meta.url)))
+    const version = createHash('sha256').update(files.join() + code).update(Buffer.concat(icons)).digest('hex').slice(0, 8)
     const source = code
       .replace('__VERSION__', version)
       .replace('__FILES__', JSON.stringify(files))
