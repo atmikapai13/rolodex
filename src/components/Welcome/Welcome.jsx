@@ -126,6 +126,7 @@ const VIEWS = ['timeline', 'rolodex'] // these two share the home page, which op
 export default function Welcome({ only }) {
   const [shown, setShown] = useState(null)
   const root = useRef(null)
+  const touched = useRef(false) // was the press a finger? (Safari's click doesn't say)
 
   // the ink spreads from this point, over every block of that page
   const reveal = useCallback((page, point) => {
@@ -154,6 +155,7 @@ export default function Welcome({ only }) {
           data-page={page}
           className={`welcome__block welcome__block--${at}${shown === page ? ' is-shown' : ''}`}
           {...(!name && { tabIndex: -1, 'aria-hidden': true })}
+          onPointerDown={(e) => { touched.current = e.pointerType === 'touch' }}
           onPointerEnter={(e) => e.pointerType !== 'touch' && shown !== page && reveal(page, e)}
           onPointerLeave={(e) => {
             if (only || e.pointerType === 'touch') return // the only one stays revealed
@@ -162,7 +164,9 @@ export default function Welcome({ only }) {
           onFocus={(e) => e.target.matches(':focus-visible') && reveal(page)}
           onBlur={() => !only && setShown(null)}
           onClick={(e) => {
-            if (e.nativeEvent.pointerType === 'touch' && shown !== page) {
+            const tapped = touched.current
+            touched.current = false // so a key press after it isn't taken for a tap
+            if (tapped && shown !== page) {
               e.preventDefault()
               return reveal(page, e)
             }
