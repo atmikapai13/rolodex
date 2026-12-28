@@ -1,9 +1,30 @@
 [
   {
+    "id": 40,
+    "year": 1994,
+    "body": "Jeff Bezos founded Amazon",
+    "images": [],
+    "created_at": "2026-12-26T16:18:02.620243+00:00"
+  },
+  {
     "id": 22,
     "year": 1998,
     "body": "Lewinsky scandal.",
     "images": [],
     "created_at": "2026-12-18T01:40:00.837679+00:00"
+  },
+  {
+    "id": 39,
+    "year": 1999,
+    "body": "Kubrick’s Eyes Wide Shut released.",
+    "images": [],
+    "created_at": "2026-12-26T16:17:51.709186+00:00"
+  },
+  {
+    "id": 45,
+    "year": 1999,
+    "body": "RIP Kubrick",
+    "images": [],
+    "created_at": "2026-12-28T16:29:54.808631+00:00"
   }
 ]

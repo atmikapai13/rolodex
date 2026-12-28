@@ -7,11 +7,25 @@
     "created_at": "2026-12-18T01:42:57.383395+00:00"
   },
   {
+    "id": 41,
+    "year": 1964,
+    "body": "Kubrick meets Arthur C Clarke and they begin 2001: A Space Odyssey. Original title: How the Solar System Was Won. Kubrick vetoed: “What I want is a theme of mythic grandeur.”",
+    "images": [],
+    "created_at": "2026-12-26T16:23:01.496488+00:00"
+  },
+  {
     "id": 32,
     "year": 1968,
     "body": "Sunil Gangopadhyay's *Days and Nights in the Forest*. Film adapted by Satyajit Ray and released 1970.",
     "images": [],
     "created_at": "2026-12-18T04:33:15.33138+00:00"
+  },
+  {
+    "id": 42,
+    "year": 1968,
+    "body": "Kubrick’s *2001: A Space Odyssey* is released.",
+    "images": [],
+    "created_at": "2026-12-26T16:23:40.222367+00:00"
   },
   {
     "id": 2,
