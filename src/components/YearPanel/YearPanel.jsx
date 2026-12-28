@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   SaveError,
   WrongPasswordError,
@@ -11,10 +11,16 @@ import {
   updateEntry,
   deleteEntry,
 } from '../../services/entries'
-import { formatShortcut, linkify } from '../../utils/linkify'
+import { continueBullets, formatShortcut, indentBullets, linkify, typed } from '../../utils/linkify'
 import { detectCountries } from '../../utils/countries'
+import AddedDate from '../AddedDate/AddedDate'
+import { glideIntoView } from '../../utils/glide'
 import { compressImage } from '../../utils/image'
 import { DEFAULT_SIZE, parsePhoto, withSize } from '../../utils/photo'
+import { onUploaded } from '../../services/uploads'
+import { whenBack } from '../../utils/whenBack'
+import { useWaitingAdds, WaitingNote, WaitingStatus } from '../Waiting/Waiting'
+import FormatBar from '../FormatBar/FormatBar'
 import PhotoEdit from './PhotoEdit'
 import { formatSpan } from '../../utils/time'
 import Composer from './Composer'
@@ -25,7 +31,7 @@ const sizeClass = (path) => {
   return size ? `size-${size}` : undefined
 }
 
-function Note({ entry, editable, onSaved, onDeleted }) {
+function Note({ entry, after, editable, onSaved, onDeleted }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
   const [password, setPassword] = useState('')
@@ -130,11 +136,19 @@ function Note({ entry, editable, onSaved, onDeleted }) {
     el.style.height = `${el.scrollHeight}px`
   }, [text, editing])
 
+  // opened for editing, it glides into full view (once its box and buttons are drawn)
+  useLayoutEffect(() => {
+    if (!editing) return
+    areaRef.current?.focus({ preventScroll: true }) // autoFocus would jump there
+    const frame = requestAnimationFrame(() => glideIntoView(areaRef.current?.closest('.composer')))
+    return () => cancelAnimationFrame(frame)
+  }, [editing])
+
   const startEdit = (e) => {
     e.stopPropagation() // don't let the page-wide click jump to the composer
     if (!editable || editing || e.target.closest('a, img, .yt-embed')) return
     if (window.getSelection()?.toString()) return // let people select text
-    setText(entry.body || '')
+    setText(indentBullets(entry.body || ''))
     setError('')
     clearPhotos()
     setSizes({})
@@ -206,19 +220,22 @@ function Note({ entry, editable, onSaved, onDeleted }) {
 
   return (
     <div className={`note${editable ? ' is-editable' : ''}`} onClick={startEdit}>
+      {!(editing && editable) && entry.created_at && (
+        <AddedDate at={entry.created_at} after={after} />
+      )}
       {editing && editable ? (
         <div
           className={`composer note__edit${dropping ? ' is-dropping' : ''}`}
           onClick={(e) => e.stopPropagation()}
         >
+          {entry.created_at && <AddedDate at={entry.created_at} after={after} />}
           <textarea
             ref={areaRef}
-            autoFocus
             rows={1}
             value={text}
             aria-label="Edit note"
             onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => typed(e, setText)}
             onPaste={(e) => {
               const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'))
               if (files.length) {
@@ -227,7 +244,7 @@ function Note({ entry, editable, onSaved, onDeleted }) {
               }
             }}
             onKeyDown={(e) => {
-              if (formatShortcut(e, setText)) return
+              if (formatShortcut(e, setText) || continueBullets(e, setText)) return
               if (e.key === 'Escape') setEditing(false)
               else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save()
             }}
@@ -267,6 +284,7 @@ function Note({ entry, editable, onSaved, onDeleted }) {
             >
               {confirmDelete ? 'Really delete?' : 'Delete'}
             </button>
+            <FormatBar areaRef={areaRef} value={text} setValue={setText} />
             <span className="composer__spacer" />
             {isRemote && !savedPassword() && (
               <input
@@ -322,16 +340,46 @@ export default function YearPanel({ year, endYear = null, onClearSpan, onEntryAd
   const [entries, setEntries] = useState([])
   const areaRef = useRef(null)
 
+  const waiting = useWaitingAdds().filter((a) => a.kind === 'entry' && a.year === year) // written offline, not uploaded yet
+  const [missing, setMissing] = useState(false) // the saved notes couldn't be loaded
+
   useEffect(() => {
     let current = true
+    let stop = null // set while trying again
     setEntries([])
-    listEntries(year)
-      .then((rows) => current && setEntries(rows))
-      .catch(() => {})
+    setMissing(false)
+    const load = () =>
+      listEntries(year)
+        .then((rows) => {
+          stop?.()
+          if (!current) return
+          setMissing(false)
+          // keep anything saved while they were loading
+          setEntries((prev) => [...rows, ...prev.filter((x) => !rows.some((r) => r.id === x.id))])
+        })
+        .catch(() => {
+          if (!current) return
+          setMissing(true)
+          stop ??= whenBack(load)
+        })
+    load()
     return () => {
       current = false
+      stop?.()
     }
   }, [year])
+
+  // one written offline has been uploaded: it takes its place among the saved ones
+  useEffect(
+    () =>
+      onUploaded((kind, row) => {
+        if (kind !== 'entry' || row.year !== year) return
+        setEntries((prev) =>
+          prev.some((x) => x.id === row.id) ? prev : [...prev, row].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)),
+        )
+      }),
+    [year],
+  )
 
   // the whole page is the note: click anywhere to start typing
   const focusComposer = (e) => {
@@ -346,10 +394,11 @@ export default function YearPanel({ year, endYear = null, onClearSpan, onEntryAd
   return (
     <div className="year-panel" onClick={focusComposer}>
       <div className="year-panel__page">
-        {entries.map((entry) => (
+        {entries.map((entry, i) => (
           <Note
             key={entry.id}
             entry={entry}
+            after={entries[i - 1]?.created_at}
             editable={!readOnly}
             onDeleted={(gone) => {
               setEntries((prev) => prev.filter((x) => x.id !== gone.id))
@@ -361,20 +410,23 @@ export default function YearPanel({ year, endYear = null, onClearSpan, onEntryAd
             }}
           />
         ))}
+        {waiting.map((a, i) => <WaitingNote key={a.key} add={a} after={waiting[i - 1]?.at ?? entries.at(-1)?.created_at} />)}
         {/* the cursor lives after the last note (or top-left on a blank year) */}
         {!readOnly && (
           <Composer
             key={year}
             year={year}
+            after={waiting.at(-1)?.at ?? entries.at(-1)?.created_at}
             endYear={endYear}
             onClearSpan={onClearSpan}
             areaRef={areaRef}
             onAdded={(entry) => {
-              setEntries((prev) => [...prev, entry])
+              if (!entry.waiting) setEntries((prev) => [...prev, entry]) // a waiting one shows from the queue
               onEntryAdded?.(year)
             }}
           />
         )}
+        <WaitingStatus missing={missing && 'entries'} />
       </div>
     </div>
   )

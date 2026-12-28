@@ -1,0 +1,6 @@
+/* written offline and not uploaded yet */
+.note.note--waiting p { color: #9ca3af; }
+.note--waiting img { opacity: 0.6; }
+.waiting-status { cursor: default; }
+.waiting-status p { margin: 0 0 0.5rem; font-size: 0.8rem; font-style: italic; color: var(--ink-faint); }
+.waiting-status p.composer__error { color: #dc2626; }

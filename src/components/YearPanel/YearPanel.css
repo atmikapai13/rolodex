@@ -213,6 +213,9 @@
 .photo-edit__sizes button + button { border-left: 1px solid var(--control-border); }
 .photo-edit__sizes button.is-on { background: #111827; color: #fff; }
 
+/* the day the note was added, small and very pale on a line of its own above it */
+.note__date { display: block; font-size: 0.8rem; line-height: 1.4; font-weight: 300; color: #b8bdc7; }
+
 /* a note that is a span of years ("1929–1933") */
 .note__span { margin: 0 0 0.15rem; font-size: 0.8rem; letter-spacing: 0.05em; color: var(--ink-faint); }
 .composer__span {

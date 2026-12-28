@@ -1,6 +1,8 @@
 // Entries live in Supabase when configured; otherwise in this browser's localStorage
 // (handy for developing the UI without a backend).
 
+import { queueAdd } from './addQueue'
+import { Unreachable } from './outbox'
 import { log } from '../utils/log'
 import { detectCountries } from '../utils/countries'
 import { parsePhoto, withSize } from '../utils/photo'
@@ -176,10 +178,22 @@ const FRIENDLY = {
   too_long: 'That note is too long',
 }
 
+// a request that fails to get through, or hangs, or meets a server that's down, is worth trying later
+export async function reach(url, options) {
+  let res
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(15000), ...options })
+  } catch {
+    throw new Unreachable('No connection')
+  }
+  if (res.status >= 500) throw new Unreachable('The server is unavailable')
+  return res
+}
+
 // Sends a database-function call that may carry the newer `p_countries` argument; if the database
 // hasn't been updated yet (supabase/setup.sql), the call is repeated without it.
 async function callRpc(name, args, countries) {
-  const post = (a) => fetch(`${URL}/rest/v1/rpc/${name}`, { method: 'POST', headers, body: JSON.stringify(a) })
+  const post = (a) => reach(`${URL}/rest/v1/rpc/${name}`, { method: 'POST', headers, body: JSON.stringify(a) })
   if (!countries) return post(args)
   const res = await post({ ...args, p_countries: countries })
   return res.status === 404 || res.status === 400 ? post(args) : res
@@ -287,7 +301,8 @@ async function updateEntryWithPhotos(id, body, password, photos, sizes, images, 
   return res.json()
 }
 
-// photos: array of Blobs (already shrunk by compressImage)
+// photos: array of Blobs (already shrunk by compressImage). With no connection the note waits on this device
+// and { waiting: true } comes back instead of the saved note.
 export async function addEntry(year, body, password, photos = [], sizes = [], endYear = null, typedCountries = '') {
   const countries = await countriesFor(body, typedCountries)
   if (!isRemote) {
@@ -309,13 +324,40 @@ export async function addEntry(year, body, password, photos = [], sizes = [], en
     return entry
   }
 
+  const add = { kind: 'entry', year, endYear, body: body.trim(), countries, photos, sizes }
+  try {
+    return await sendEntry(add, password)
+  } catch (e) {
+    if (!(e instanceof Unreachable)) throw e
+    if (add.body.length > 5000) throw new SaveError(FRIENDLY.too_long) // the server would refuse it later
+    log('no connection: the note waits on this device')
+    try {
+      return await queueAdd(add)
+    } catch {
+      throw new SaveError('No connection, and this browser can’t keep it for later')
+    }
+  }
+}
+
+// an already saved note that is this one: did it arrive with only the answer lost?
+export async function findEntry({ year, body, at }) {
+  const since = new Date(Date.parse(at) - 10 * 60000).toISOString() // the attempt came just before `at`; clocks differ
+  const res = await reach(
+    `${URL}/rest/v1/entries?year=eq.${year}&created_at=gte.${encodeURIComponent(since)}&select=id,year,body,images,created_at`,
+    { headers },
+  )
+  return res.ok ? (await res.json()).find((r) => r.body === body && body) : null
+}
+
+// Sends one note to the server; throws Unreachable if it can't be reached. `at` is when it was
+// written, if that was earlier (offline).
+export async function sendEntry({ year, endYear, body, countries, photos, sizes, at }, password) {
   // text only: the database function checks the password
   if (photos.length === 0) {
-    const res = await callRpc(
-      'add_entry',
-      { p_year: year, p_body: body, p_password: password, ...(endYear !== null && { p_end_year: endYear }) },
-      countries.length ? countries : null,
-    )
+    const args = { p_year: year, p_body: body, p_password: password, ...(endYear !== null && { p_end_year: endYear }) }
+    const send = (more) => callRpc('add_entry', { ...args, ...more }, countries.length ? countries : null)
+    let res = await send(at && { p_created_at: at })
+    if (at && res.status === 404) res = await send() // the database doesn't take a date yet: it gets today's
     if (!res.ok) {
       const err = await res.json().catch(() => ({}))
       if (err.message === 'wrong_password') throw new WrongPasswordError()
@@ -335,11 +377,13 @@ export async function addEntry(year, body, password, photos = [], sizes = [], en
   form.append('sizes', JSON.stringify(sizes))
   if (countries.length) form.append('countries', JSON.stringify(countries)) // nothing to store: leave the column alone
   if (endYear !== null) form.append('end_year', String(endYear))
+  if (at) form.append('created_at', at)
   photos.forEach((blob, i) => form.append('files', blob, `photo-${i}.${blob.type === 'image/gif' ? 'gif' : 'jpg'}`))
   let res
   try {
     res = await fetch(`${URL}/functions/v1/add-entry`, { method: 'POST', headers: authHeaders, body: form })
   } catch {
+    await reach(`${URL}/rest/v1/entries?select=id&limit=1`, { headers }) // throws if there's simply no connection
     // a missing function also lands here: Supabase's 404 has no CORS headers, so the browser hides it
     log('add-entry request was blocked or failed: is the add-entry function deployed (with Verify JWT off)?')
     throw new SaveError("Couldn't reach the upload function. Is add-entry deployed?")

@@ -79,8 +79,10 @@ grant execute on function public.check_password(text) to service_role;
 -- ---------- adding a text-only note ----------
 drop function if exists public.add_entry(bigint, text, text); -- replaced by newer versions
 drop function if exists public.add_entry(bigint, text, text, bigint);
+drop function if exists public.add_entry(bigint, text, text, bigint, text[]);
 create or replace function public.add_entry(
-  p_year bigint, p_body text, p_password text, p_end_year bigint default null, p_countries text[] default '{}'
+  p_year bigint, p_body text, p_password text, p_end_year bigint default null, p_countries text[] default '{}',
+  p_created_at timestamptz default null -- when it was written, if it was written offline
 )
 returns public.entries
 language plpgsql
@@ -94,16 +96,16 @@ begin
     raise exception 'wrong_password';
   end if;
 
-  insert into public.entries (year, body, end_year, countries)
-  values (p_year, trim(p_body), p_end_year, coalesce(p_countries, '{}'))
+  insert into public.entries (year, body, end_year, countries, created_at)
+  values (p_year, trim(p_body), p_end_year, coalesce(p_countries, '{}'), least(coalesce(p_created_at, now()), now()))
   returning * into new_row;
 
   return new_row;
 end;
 $$;
 
-revoke all on function public.add_entry(bigint, text, text, bigint, text[]) from public;
-grant execute on function public.add_entry(bigint, text, text, bigint, text[]) to anon;
+revoke all on function public.add_entry(bigint, text, text, bigint, text[], timestamptz) from public;
+grant execute on function public.add_entry(bigint, text, text, bigint, text[], timestamptz) to anon;
 
 -- ---------- editing a note's text ----------
 drop function if exists public.update_entry(bigint, text, text);
@@ -320,6 +322,75 @@ $$;
 
 revoke all on function public.save_morpheme_lookup(bigint, text) from public;
 grant execute on function public.save_morpheme_lookup(bigint, text) to anon;
+
+-- ---------- phrases ----------
+create table if not exists public.phrases (
+  id         bigint generated always as identity primary key,
+  body       text not null,
+  created_at timestamptz not null default now() -- the day it was written down, shown above it
+);
+alter table public.phrases drop constraint if exists phrases_body_check;
+alter table public.phrases add constraint phrases_body_check check (char_length(body) between 1 and 20000);
+
+-- Private: nobody can read or write the table directly, only through the functions below, with the password.
+alter table public.phrases enable row level security;
+drop policy if exists "anyone can read phrases" on public.phrases;
+revoke all on public.phrases from anon, authenticated;
+
+create or replace function public.list_phrases(p_password text)
+returns setof public.phrases
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if public.check_password(p_password) is not true then
+    raise exception 'wrong_password';
+  end if;
+  return query select * from public.phrases;
+end;
+$$;
+
+revoke all on function public.list_phrases(text) from public;
+grant execute on function public.list_phrases(text) to anon;
+
+-- p_id null adds a phrase; otherwise changes it (its date stays), and an empty p_body deletes it
+drop function if exists public.save_phrase(bigint, text, text); -- replaced by a newer version
+create or replace function public.save_phrase(
+  p_id bigint, p_body text, p_password text,
+  p_created_at timestamptz default null -- when it was written, if it was written offline
+)
+returns public.phrases
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  saved public.phrases;
+begin
+  if not public.check_password(p_password) then
+    raise exception 'wrong_password';
+  end if;
+
+  if p_id is null then
+    insert into public.phrases (body, created_at)
+      values (trim(p_body), least(coalesce(p_created_at, now()), now())) returning * into saved;
+  elsif trim(p_body) = '' then
+    delete from public.phrases where id = p_id returning * into saved;
+  else
+    update public.phrases set body = trim(p_body) where id = p_id returning * into saved;
+    if not found then
+      raise exception 'not_found';
+    end if;
+  end if;
+
+  return saved;
+end;
+$$;
+
+revoke all on function public.save_phrase(bigint, text, text, timestamptz) from public;
+grant execute on function public.save_phrase(bigint, text, text, timestamptz) to anon;
 
 -- ---------- photo storage ----------
 -- Public bucket: anyone with a photo's link can view it. Uploads only happen through the

@@ -1,0 +1,302 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { forgetPassword, isRemote, savePassword, savedPassword, SaveError, WrongPasswordError } from '../../services/entries'
+import { Unreachable } from '../../services/outbox'
+import { listPhrases, savePhrase } from '../../services/phrases'
+import { onUploaded, uploadAdds } from '../../services/uploads'
+import AddedDate from '../AddedDate/AddedDate'
+import { continueBullets, formatShortcut, indentBullets, typed } from '../../utils/linkify'
+import { glideIntoView } from '../../utils/glide'
+import { logError } from '../../utils/log'
+import { whenBack } from '../../utils/whenBack'
+import FoldedText from '../FoldedText/FoldedText'
+import FormatBar from '../FormatBar/FormatBar'
+import { useWaitingAdds, WaitingNote, WaitingStatus } from '../Waiting/Waiting'
+import '../YearPanel/YearPanel.css' // phrases look like the notes: .note, .note__date, .composer
+import './PhrasesPage.css'
+
+// a text box as tall as its text, with its formatting buttons; Enter saves (or starts the next bullet
+// point, if you're in a list), Shift+Enter starts a new line
+function Box({ ref, value, onChange, onEnter, onEscape, ...rest }) {
+  const own = useRef(null)
+  const area = ref ?? own
+  useLayoutEffect(() => {
+    const el = area.current
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [area, value])
+  return (
+    <>
+      <textarea
+        ref={area}
+        rows={1}
+        enterKeyHint="done"
+        value={value}
+        onChange={(e) => typed(e, onChange)}
+        onKeyDown={(e) => {
+          if (formatShortcut(e, onChange)) return
+          if (e.key === 'Escape') return onEscape?.()
+          if (continueBullets(e, onChange)) return
+          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+          e.preventDefault()
+          onEnter()
+        }}
+        {...rest}
+      />
+      <FormatBar areaRef={area} value={value} setValue={onChange} onSave={onEnter} />
+    </>
+  )
+}
+
+// The Notes page, which the quotation-mark icon opens (#/notes): a blank sheet of phrases, the oldest at the top,
+// each with the day it was added. It opens at the bottom, where a flashing cursor waits for the next one.
+// Double-click a phrase to change it in place: Enter saves (an emptied one is deleted), Escape or clicking
+// away leaves it as it was.
+function Sheet({ onLock }) {
+  const [phrases, setPhrases] = useState([])
+  const [text, setText] = useState('')
+  const [editing, setEditing] = useState(null) // { id, value }
+  const [password, setPassword] = useState(savedPassword())
+  const [needsPassword, setNeedsPassword] = useState(isRemote && !savedPassword())
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const pageRef = useRef(null)
+  const areaRef = useRef(null)
+  const passwordRef = useRef(null)
+  const waiting = useWaitingAdds().filter((a) => a.kind === 'phrase') // written offline, not uploaded yet
+  const [missing, setMissing] = useState(false) // no connection, so the saved ones couldn't be loaded
+  const toBottom = useRef(false) // the list just loaded or grew: go to its end
+
+  useEffect(() => {
+    let stop = null // set while trying again
+    let left = false
+    const load = () => listPhrases(savedPassword())
+      .then((list) => {
+        stop?.()
+        if (left) return
+        setMissing(false)
+        toBottom.current = true
+        // keep anything saved while the list was still loading
+        setPhrases((prev) => [...list, ...prev.filter((p) => !list.some((l) => l.id === p.id))])
+      })
+      .catch((e) => {
+        if (left) return
+        if (e instanceof Unreachable) {
+          setMissing(true)
+          stop ??= whenBack(load)
+          return
+        }
+        logError('loading phrases failed', e)
+        if (e instanceof WrongPasswordError) {
+          stop?.()
+          forgetPassword()
+          return onLock()
+        }
+        setError(e instanceof SaveError ? e.message : 'Could not load notes')
+      })
+    load()
+    return () => {
+      left = true
+      stop?.()
+    }
+  }, [onLock])
+
+  // one written offline has been uploaded: it takes its place among the saved ones
+  useEffect(
+    () =>
+      onUploaded((kind, row) => {
+        if (kind !== 'phrase') return
+        setPhrases((prev) =>
+          prev.some((p) => p.id === row.id) ? prev : [...prev, row].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)),
+        )
+      }),
+    [],
+  )
+
+  // before the screen is painted, so the page is never seen anywhere else first
+  useLayoutEffect(() => {
+    if (!toBottom.current) return
+    toBottom.current = false
+    pageRef.current.scrollTop = pageRef.current.scrollHeight
+  }, [phrases, waiting.length])
+
+  // a phrase opened for editing glides into full view (once its box and buttons are drawn)
+  const editRef = useRef(null)
+  const editingId = editing?.id
+  useLayoutEffect(() => {
+    if (editingId === undefined) return
+    editRef.current?.querySelector('textarea')?.focus({ preventScroll: true }) // autoFocus would jump there
+    const frame = requestAnimationFrame(() => glideIntoView(editRef.current))
+    return () => cancelAnimationFrame(frame)
+  }, [editingId])
+
+  // Returns true once saved.
+  const save = async (id, body) => {
+    if (busy) return false
+    if (needsPassword && !password) {
+      passwordRef.current?.focus()
+      return false
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const saved = await savePhrase(id, body, password)
+      if (isRemote) savePassword(password)
+      setNeedsPassword(false)
+      toBottom.current = id === null
+      if (saved.waiting) return true // shown from the queue instead
+      setPhrases((prev) =>
+        id === null ? [...prev, saved] : body ? prev.map((p) => (p.id === id ? saved : p)) : prev.filter((p) => p.id !== id),
+      )
+      return true
+    } catch (e) {
+      logError('saving phrase failed', e)
+      if (e instanceof WrongPasswordError) {
+        forgetPassword()
+        setPassword('')
+        setNeedsPassword(true)
+      }
+      setError(e instanceof WrongPasswordError ? 'Wrong password' : e instanceof SaveError ? e.message : 'Could not save. Try again.')
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const add = async () => {
+    const body = text.trim()
+    if (!body || !(await save(null, body))) return
+    setText((now) => (now.startsWith(text) ? now.slice(text.length).trimStart() : now)) // keep only what was typed while it was saving
+    areaRef.current?.focus()
+  }
+
+  const finishEdit = async () => {
+    const value = editing.value.trim()
+    if (value === indentBullets(phrases.find((p) => p.id === editing.id)?.body ?? '').trim() || (await save(editing.id, value))) setEditing(null)
+  }
+
+  const startEdit = (phrase) => (e) => {
+    if (e.target.closest('a, .yt-embed')) return // links work as usual
+    setEditing({ id: phrase.id, value: indentBullets(phrase.body) })
+  }
+
+  const passwordBox = (action) => (
+    <input
+      ref={passwordRef}
+      type="password"
+      className="composer__password"
+      value={password}
+      placeholder="Password"
+      aria-label="Password"
+      autoComplete="current-password"
+      onChange={(e) => setPassword(e.target.value)}
+      onKeyDown={(e) => e.key === 'Enter' && action()}
+    />
+  )
+
+  return (
+    <main
+      ref={pageRef}
+      className="phrases-page"
+      // a click on the empty page puts the cursor back
+      onClick={(e) => {
+        if (e.target.closest('textarea, input, button, a, .note, .yt-embed') || window.getSelection()?.toString()) return
+        areaRef.current?.focus()
+      }}
+    >
+      <div className="phrases-page__sheet">
+        {phrases.map((p, i) =>
+          editing?.id === p.id ? (
+            <div
+              key={p.id}
+              ref={editRef}
+              className="composer"
+              onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && !busy && setEditing(null)}
+            >
+              {p.created_at && <AddedDate at={p.created_at} after={phrases[i - 1]?.created_at} />}
+              <Box
+                aria-label="Edit note (empty it to delete)"
+                placeholder="Enter to delete"
+                value={editing.value}
+                onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
+                onChange={(next) => setEditing((was) => was && { ...was, value: typeof next === 'function' ? next(was.value) : next })}
+                onEnter={finishEdit}
+                onEscape={() => setEditing(null)}
+              />
+              {needsPassword && passwordBox(finishEdit)}
+            </div>
+          ) : (
+            <div key={p.id} className="note is-editable" title="Double-click to edit" onDoubleClick={startEdit(p)}>
+              {p.created_at && <AddedDate at={p.created_at} after={phrases[i - 1]?.created_at} />}
+              <p><FoldedText text={p.body} /></p>
+            </div>
+          ),
+        )}
+        {waiting.map((a, i) => <WaitingNote key={a.key} add={a} after={waiting[i - 1]?.at ?? phrases.at(-1)?.created_at} />)}
+        <div className="composer phrases-page__new">
+          <AddedDate at={new Date().toISOString()} after={waiting.at(-1)?.at ?? phrases.at(-1)?.created_at} />
+          <div className="phrases-page__box">
+            <Box ref={areaRef} autoFocus aria-label="New note" placeholder=" " value={text} onChange={setText} onEnter={add} />
+            {/* stands in for the real cursor while you aren't typing anywhere */}
+            {!editing && <span className="phrases-page__caret" aria-hidden="true" />}
+          </div>
+          {needsPassword && text && !editing && passwordBox(add)}
+        </div>
+        {error && <p className="composer__error phrases-page__error" role="alert">{error}</p>}
+        <WaitingStatus missing={missing && 'notes'} />
+      </div>
+    </main>
+  )
+}
+
+// all there is to see until the password is typed in
+function Lock({ onOpen }) {
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const open = async (e) => {
+    e.preventDefault()
+    if (busy || !password) return
+    setBusy(true)
+    setError('')
+    try {
+      await listPhrases(password) // the server refuses if it's wrong
+      savePassword(password)
+      uploadAdds()
+      onOpen()
+    } catch (err) {
+      logError('opening notes failed', err)
+      if (err instanceof WrongPasswordError) setPassword('')
+      setError(
+        err instanceof WrongPasswordError ? 'Wrong password'
+          : err instanceof Unreachable ? 'No connection: the password can’t be checked'
+            : err instanceof SaveError ? err.message : 'Could not load notes',
+      )
+      setBusy(false)
+    }
+  }
+  return (
+    <main className="phrases-page phrases-page--locked">
+      <form onSubmit={open}>
+        <input
+          type="password"
+          className="composer__password"
+          autoFocus
+          value={password}
+          placeholder="Password"
+          aria-label="Password to see the notes"
+          autoComplete="current-password"
+          enterKeyHint="go"
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        {error && <p className="composer__error" role="alert">{error}</p>}
+      </form>
+    </main>
+  )
+}
+
+// The notes are private: the database gives them out only for the password, which this browser then remembers.
+export default function PhrasesPage() {
+  const [open, setOpen] = useState(!isRemote || Boolean(savedPassword()))
+  const lock = useCallback(() => setOpen(false), [])
+  return open ? <Sheet onLock={lock} /> : <Lock onOpen={() => setOpen(true)} />
+}

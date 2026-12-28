@@ -7,6 +7,9 @@ import YearTimeline from '../components/YearTimeline/YearTimeline'
 import ViewToggle from '../components/ViewToggle/ViewToggle'
 import { bucketOf } from '../utils/bucket'
 import { listEntrySpans, listEntryYears, listSnippets } from '../services/entries'
+import { onUploaded } from '../services/uploads'
+import { useWaitingAdds } from '../components/Waiting/Waiting'
+import { whenBack } from '../utils/whenBack'
 import './Home.css'
 
 const VIEW_KEY = 'rolodex:view'
@@ -18,7 +21,12 @@ function nearest(years, year) {
 
 export default function Home() {
   const [year, setYear] = useState(new Date().getFullYear())
-  const [entryYears, setEntryYears] = useState(() => new Set())
+  const [savedYears, setEntryYears] = useState(() => new Set())
+  const waiting = useWaitingAdds() // years with only a note written offline count too
+  const entryYears = useMemo(
+    () => new Set([...savedYears, ...waiting.filter((a) => a.kind === 'entry').map((a) => a.year)]),
+    [savedYears, waiting],
+  )
   const [snippets, setSnippets] = useState(() => new Map()) // year -> the text of each of its notes (those with words)
   const timelineRef = useRef(null)
   const [spinning, setSpinning] = useState(false) // timeline: the ruler is mid-spin
@@ -46,10 +54,31 @@ export default function Home() {
           if (others.length) setYear(others[Math.floor(Math.random() * others.length)])
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        // no connection: open anyway, and fill in the years once there is one
+        const stop = whenBack(() =>
+          listEntryYears()
+            .then((years) => {
+              stop()
+              setEntryYears((prev) => new Set([...prev, ...years]))
+              refreshSnippets()
+            })
+            .catch(() => {}),
+        )
+      })
       .finally(() => setLoaded(true))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(
+    () =>
+      onUploaded((kind, row) => {
+        if (kind !== 'entry') return
+        setEntryYears((prev) => new Set(prev).add(row.year))
+        refreshSnippets()
+      }),
+    [],
+  )
 
   // The timeline groups years into buckets (decades, centuries...); only buckets with a note appear.
   const { buckets, bucketYears, starts } = useMemo(() => {

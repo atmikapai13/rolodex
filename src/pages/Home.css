@@ -27,7 +27,7 @@
     -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 18px, #000 calc(100% - 48px), transparent 100%);
     mask-image: linear-gradient(180deg, transparent 0, #000 18px, #000 calc(100% - 48px), transparent 100%);
   }
-  .year-panel { padding: 1rem 1.25rem calc(56px + env(safe-area-inset-bottom)); }
+  .year-panel { padding: 1rem 1.25rem calc(56px + env(safe-area-inset-bottom) + var(--keyboard, 0px)); }
   /* timeline view: the entry sits close under the selected year */
   .home--timeline .year-panel { padding-top: 0.75rem; padding-bottom: 0; }
   .home--timeline .timeline { padding-top: calc(1.25rem + env(safe-area-inset-top)); }

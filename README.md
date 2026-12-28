@@ -19,6 +19,14 @@ looked up (Wiktionary data, no key needed) and saved with its definitions. It ne
 The morpheme page also works with no internet, once a device has opened it online: the site and your
 list are kept on the device, and changes wait there until they can be uploaded.
 
+The quotation-mark icon opens the notes page: a running list of phrases and other notes, oldest first, each with the day it
+was added. It needs the `phrases` table from `supabase/setup.sql`.
+It is private: the database gives the notes out only for the password, which the browser then remembers. The
+weekly backup leaves them out, because this repo is public.
+
+New rolodex entries and notes can also be added with no internet: they wait on the device, shown in grey, and
+upload by themselves the next time the site is open with a connection. Changing saved ones needs internet.
+
 ## Backend (Supabase)
 
 1. Create a project, then run `supabase/setup.sql` in the SQL Editor (set your password in the

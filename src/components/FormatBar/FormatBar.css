@@ -1,0 +1,19 @@
+/* bold, italic, bullet points, save: the same look as the page icons in the corner (ViewToggle.css) */
+.format-bar { display: inline-flex; align-items: center; margin-left: -10px; cursor: default; } /* the B itself, not its button, lines up with the text */
+.note__delete + .format-bar { margin-left: 0; }
+.format-bar button {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0;
+  border: 0; border-radius: 6px; background: transparent; color: #c4c8cf; cursor: pointer; transition: color 0.15s;
+}
+.format-bar button svg { width: 16px; height: 16px; }
+.format-bar button:hover { color: #6b7280; }
+.format-bar button.format-bar__save { color: #111827; }
+
+/* phone: floating above the keyboard, the text underneath fading into the page colour behind it */
+.format-bar.is-floating { position: fixed; left: calc(1.25rem - 15px); margin-left: 0; z-index: 70; padding: 2px; border-radius: 12px; background: #f9fafb; box-shadow: 0 0 14px 10px #f9fafb; }
+.format-bar.is-floating button { width: 36px; height: 36px; color: #aeb3bc; touch-action: manipulation; }
+.format-bar.is-floating button.format-bar__save { color: #111827; }
+.format-bar.is-floating button svg { width: 20px; height: 20px; }
+.format-bar.is-low { margin-top: calc(-1 * env(safe-area-inset-bottom)); }
+/* the unfolded page icons take the whole row: they never share it */
+body:has(.view-toggle.is-open) .format-bar.is-floating { visibility: hidden; }

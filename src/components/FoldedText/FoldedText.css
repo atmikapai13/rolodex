@@ -1,0 +1,9 @@
+/* the bold title of a long text, with a quiet + or − on its line, at the right edge of the text column */
+.fold { display: block; position: relative; padding-right: 2rem; cursor: pointer; }
+.fold__plain { display: block; }
+.fold__button {
+  position: absolute; top: 0; right: 0;
+  width: 1.7rem; height: 1.7rem; padding: 0; border: 0; background: none; color: #aeb3bc;
+  font: inherit; font-size: 1.25rem; line-height: 1; text-align: right; cursor: pointer; transition: color 0.15s;
+}
+.fold:hover .fold__button, .fold__button:focus-visible { color: #ff9f0a; } /* the cursor's colour */

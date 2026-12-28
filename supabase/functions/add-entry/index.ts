@@ -65,6 +65,10 @@ Deno.serve(async (req) => {
     const endRaw = form.get('end_year')
     const endYear = endRaw === null || endRaw === '' ? null : Number(endRaw) // optional: the note is a span
 
+    // when it was written, if it was written offline (never in the future)
+    const at = Date.parse(String(form.get('created_at') ?? ''))
+    const written = Number.isNaN(at) ? {} : { created_at: new Date(Math.min(at, Date.now())).toISOString() }
+
     if (!Number.isInteger(year) || year === 0 || year < -13_800_000_000 || year > 3000) {
       return json({ error: 'bad_year' }, 400)
     }
@@ -108,7 +112,7 @@ Deno.serve(async (req) => {
 
     const { data, error } = await supabase
       .from('entries')
-      .insert({ year, end_year: endYear, countries, body, images: paths.map((p, i) => withSize(p, sizes[i])) })
+      .insert({ ...written, year, end_year: endYear, countries, body, images: paths.map((p, i) => withSize(p, sizes[i])) })
       .select()
       .single()
     if (error) {

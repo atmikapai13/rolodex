@@ -71,6 +71,8 @@ for (let offset = 0; ; offset += PAGE) {
 if (morphemes.length) await writeFile(`${OUT}/morphemes.json`, JSON.stringify(morphemes, null, 2) + '\n')
 else await rm(`${OUT}/morphemes.json`, { force: true })
 
+// The Notes page (the phrases table) is left out on purpose: it is private, and this backup is public.
+
 // always changes, so the weekly run leaves a commit and the repo stays "active"
 await writeFile(`${OUT}/last-backup.txt`, new Date().toISOString() + '\n')
 

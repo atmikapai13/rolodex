@@ -19,14 +19,15 @@ const stroke = {
   'aria-hidden': true,
 }
 
-// Fixed bottom-right: the timeline, the wheel (rolodex), the morpheme page, then the games page.
+// Fixed bottom-right: the timeline, the wheel (rolodex), the morpheme page, the notes page, then the games page.
 // Always visible, also on top of those pages (where either view icon takes you back). On a phone they
 // are folded behind a menu button.
 export default function ViewToggle({ view, onChange }) {
   const hash = useSyncExternalStore(subscribe, currentHash)
   const games = hash === '#/games'
   const morpheme = hash === '#/morpheme'
-  const away = games || morpheme
+  const phrases = hash === '#/notes'
+  const away = games || morpheme || phrases
   const [open, setOpen] = useState(false) // phones: are the icons unfolded?
   const root = useRef(null)
   // a touch anywhere else folds them away again
@@ -78,6 +79,13 @@ export default function ViewToggle({ view, onChange }) {
         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
           <text x="12" y="18" textAnchor="middle" fontSize="23" fontFamily="'Times New Roman', Georgia, serif">
             æ
+          </text>
+        </svg>
+      </a>
+      <a href="#/notes" title="Notes" aria-label="Notes" aria-current={phrases ? 'page' : undefined}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+          <text x="12" y="34" textAnchor="middle" fontSize="42" fontFamily="'Times New Roman', Georgia, serif">
+            “
           </text>
         </svg>
       </a>

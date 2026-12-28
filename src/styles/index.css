@@ -25,3 +25,7 @@
 body { margin: 0; }
 
 html, body, #root { height: 100%; }
+
+/* a bullet point in a note or phrase (see linkify.jsx): set in, with wrapped lines under its text */
+.bullet { --in: calc((var(--level) - 1) * 2.4em); display: block; position: relative; padding-left: calc(var(--in) + 2em); }
+.bullet::before { content: ''; position: absolute; left: calc(var(--in) + 0.9em); top: 0.63em; width: 0.35em; height: 0.35em; border-radius: 50%; background: currentColor; }

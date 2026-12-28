@@ -1,4 +1,5 @@
 import { Fragment } from 'react'
+import { flushSync } from 'react-dom'
 import YouTubeEmbed from '../components/YouTubeEmbed'
 import { stripMapTag } from './countries'
 
@@ -21,8 +22,40 @@ function styled(text, keyBase) {
 // [words](https://link): words that link somewhere (made with Cmd/Ctrl+K)
 const MD_LINK_RE = /\[([^\]\n]+)\]\(((?:https?:\/\/|www\.)[^\s)]+)\)/gi
 
+// Lines that start with a bullet or a dash are bullet points: indented, with what wraps lined up under their text. Extra spaces
+// around the bullet make it a point within the one above.
+const POINT_RE = /^( *)([•-])( +)(.*)$/
+
 export function linkify(text) {
-  text = stripMapTag(text) // {map: ...} tags are for the timeline's map, not for reading
+  const out = []
+  let plain = [] // the ordinary lines since the last bullet point
+  const flush = (more) => {
+    // a bullet point is a block of its own, which swallows one line break before it: keep empty lines
+    const text = plain.join('\n') + (more && plain.at(-1) === '' ? '\n' : '')
+    if (plain.length) out.push(<Fragment key={out.length}>{linkifyLines(text)}</Fragment>)
+    plain = []
+  }
+  // {map: ...} tags are for the timeline's map, not for reading
+  for (const line of stripMapTag(text).split('\n')) {
+    const point = line.match(POINT_RE)
+    if (!point) {
+      plain.push(line)
+      continue
+    }
+    flush(true)
+    const [, before, mark, after, body] = point
+    const extra = Math.max(0, before.length - (mark === '•' ? INDENT.length : 0)) + after.length - 1
+    out.push(
+      <span key={out.length} className="bullet" style={{ '--level': extra < 2 ? 1 : extra < 8 ? 2 : 3 }}>
+        {linkifyLines(body)}
+      </span>,
+    )
+  }
+  flush()
+  return out
+}
+
+function linkifyLines(text) {
   // split() with two capture groups gives: text, label, url, text, label, url, ...text
   const parts = text.split(MD_LINK_RE)
   const out = []
@@ -90,9 +123,8 @@ export const inline = (text) => styled(stripMapTag(text).replace(MD_LINK_RE, '$1
 export const stripMarks = (text) =>
   stripMapTag(text).replace(MD_LINK_RE, '$1').replace(/\*{1,3}([^*\n]+)\*{1,3}/g, '$1')
 
-// Cmd/Ctrl+B and Cmd/Ctrl+I in a note's text box: wrap the selection in ** or * (or take the marks
-// off again if it's already wrapped). With nothing selected it drops in an empty pair to type between.
-// Returns true when the key was a shortcut (the caller then calls preventDefault).
+// Cmd/Ctrl+B and Cmd/Ctrl+I in a note's text box, and Cmd/Ctrl+K for links.
+// Returns true when the key was a shortcut (the caller then does nothing more with it).
 export function formatShortcut(e, setValue) {
   if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return false
   const k = e.key.toLowerCase()
@@ -100,23 +132,84 @@ export function formatShortcut(e, setValue) {
   const mark = k === 'b' ? '**' : k === 'i' ? '*' : null
   if (!mark) return false
   e.preventDefault()
+  toggleMark(e.target, setValue, mark)
+  return true
+}
+
+// put new text in the box and the selection back, at once: whatever is typed next must land in the right place
+function put(el, setValue, next, from, to = from) {
+  flushSync(() => setValue(next))
+  el.setSelectionRange(from, to)
+}
+
+// Wrap the selection in ** (bold) or * (italic), or take the marks off if it already has them. With
+// nothing selected it drops in an empty pair to type between; again, and you're past the closing one.
+export function toggleMark(el, setValue, mark) {
+  const { value } = el
+  let { selectionStart: a, selectionEnd: b } = el
+  while (a < b && /\s/.test(value[a])) a++ // a double-tapped word often brings its space along
+  while (b > a && /\s/.test(value[b - 1])) b--
+  const n = mark.length
+  // how many stars touch the selection on each side: 2 is bold, 1 italic, 3 both
+  const before = value.slice(0, a).match(/\**$/)[0].length
+  const after = value.slice(b).match(/^\**/)[0].length
+  const has = (stars) => (n === 2 ? stars >= 2 : stars === 1 || stars >= 3)
+  if (has(Math.min(before, after))) {
+    put(el, setValue, value.slice(0, a - n) + value.slice(a, b) + value.slice(b + n), a - n, b - n)
+  } else if (a === b && has(after)) {
+    el.setSelectionRange(b + n, b + n)
+  } else {
+    put(el, setValue, value.slice(0, a) + mark + value.slice(a, b) + mark + value.slice(b), a + n, b + n)
+  }
+}
+
+const BULLET_RE = /^(\s*)[•-] /
+const INDENT = '   ' // what sets a bullet in from the edge in the text box, which can't be styled
+
+// a saved note's bullets, set in again for editing (and dashes made into bullets)
+export const indentBullets = (text) => text.replace(/^•(?= )/gm, `${INDENT}•`).replace(/^( *)-(?= )/gm, `${INDENT}$1•`)
+
+// For a text box's onChange: a dash and a space typed at the start of a line become a bullet point.
+export function typed(e, setValue) {
+  const { value, selectionStart: at } = e.target
+  const start = value.lastIndexOf('\n', at - 1) + 1
+  const dash = value.slice(start, at).match(/^( *)- $/)
+  if (!dash || !e.nativeEvent.inputType?.startsWith('insert')) return setValue(value)
+  const marker = `${INDENT}${dash[1]}• `
+  put(e.target, setValue, value.slice(0, start) + marker + value.slice(at), start + marker.length)
+}
+
+// Make the selected lines bullet points, or plain again if they all are already.
+export function toggleBullets(el, setValue) {
+  const { selectionStart: a, selectionEnd: b, value } = el
+  const start = value.lastIndexOf('\n', a - 1) + 1
+  const newline = value.indexOf('\n', b)
+  const end = newline === -1 ? value.length : newline
+  const lines = value.slice(start, end).split('\n')
+  const filled = lines.filter((l) => l.trim())
+  const off = filled.length > 0 && filled.every((l) => BULLET_RE.test(l))
+  const block = lines
+    .map((l) => (off ? l.replace(/^ {0,3}(\s*)[•-] /, '$1') : BULLET_RE.test(l) || (!l.trim() && lines.length > 1) ? l : `${INDENT}• ${l}`))
+    .join('\n')
+  const next = value.slice(0, start) + block + value.slice(end)
+  const grown = next.length - value.length
+  if (a === b) put(el, setValue, next, Math.max(start, a + grown))
+  else put(el, setValue, next, start, start + block.length)
+}
+
+// Enter on a bullet point starts the next one; on an empty one it ends the list instead.
+// Returns true if it did either.
+export function continueBullets(e, setValue) {
+  if (e.key !== 'Enter' || e.shiftKey || e.metaKey || e.ctrlKey || e.nativeEvent.isComposing) return false
   const el = e.target
   const { selectionStart: a, selectionEnd: b, value } = el
-  const n = mark.length
-  let next, from, to
-  if (value.slice(a - n, a) === mark && value.slice(b, b + n) === mark && a >= n) {
-    // already wrapped (marks just outside the selection): unwrap
-    next = value.slice(0, a - n) + value.slice(a, b) + value.slice(b + n)
-    from = a - n
-    to = b - n
-  } else {
-    next = value.slice(0, a) + mark + value.slice(a, b) + mark + value.slice(b)
-    from = a + n
-    to = b + n
-  }
-  setValue(next)
-  // put the selection back once React has re-rendered the box
-  requestAnimationFrame(() => el.setSelectionRange(from, to))
+  const start = value.lastIndexOf('\n', a - 1) + 1
+  const line = value.slice(start).split('\n', 1)[0]
+  const marker = line.match(BULLET_RE)?.[0]
+  if (!marker || a < start + marker.length) return false
+  e.preventDefault()
+  if (line.trim().length === 1) put(el, setValue, value.slice(0, start) + value.slice(start + line.length), start)
+  else put(el, setValue, `${value.slice(0, a)}\n${marker}${value.slice(b)}`, a + 1 + marker.length)
   return true
 }
 

@@ -10,14 +10,16 @@ import {
 } from '../../services/entries'
 import { compressImage } from '../../utils/image'
 import { log, logError } from '../../utils/log'
-import { formatShortcut } from '../../utils/linkify'
+import { continueBullets, formatShortcut, typed } from '../../utils/linkify'
 import { DEFAULT_SIZE } from '../../utils/photo'
 import { formatSpan } from '../../utils/time'
+import AddedDate from '../AddedDate/AddedDate'
+import FormatBar from '../FormatBar/FormatBar'
 import PhotoEdit from './PhotoEdit'
 
 const MAX_PHOTOS = 6
 
-export default function Composer({ year, endYear = null, onClearSpan, onAdded, areaRef }) {
+export default function Composer({ year, after, endYear = null, onClearSpan, onAdded, areaRef }) {
   const [text, setText] = useState('')
   const [photos, setPhotos] = useState([]) // { id, blob, url, size }
   const [country, setCountry] = useState('') // typed by hand, comma-separated
@@ -117,7 +119,7 @@ export default function Composer({ year, endYear = null, onClearSpan, onAdded, a
     setPhotos((prev) => prev.filter((p) => p.id !== photo.id))
   }
 
-  const hasContent = text.trim() || photos.length
+  const hasContent = Boolean(text.trim() || photos.length)
   const canSubmit = hasContent && (!needsPassword || password) && !busy
 
   const submit = async () => {
@@ -165,14 +167,16 @@ export default function Composer({ year, endYear = null, onClearSpan, onAdded, a
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
       }}
     >
+      {/* today's date appears with the first letter; its place is kept, so nothing moves */}
+      <AddedDate at={new Date().toISOString()} after={after} hidden={!hasContent} />
       <textarea
         ref={areaRef}
         rows={1}
         value={text}
         aria-label={`New note for ${year}`}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => typed(e, setText)}
         onKeyDown={(e) => {
-          if (formatShortcut(e, setText)) return
+          if (formatShortcut(e, setText) || continueBullets(e, setText)) return
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit()
         }}
         onPaste={(e) => {
@@ -213,6 +217,7 @@ export default function Composer({ year, endYear = null, onClearSpan, onAdded, a
 
       {showBar && (
         <div className="composer__bar">
+          <FormatBar areaRef={areaRef} value={text} setValue={setText} />
           <span className="composer__spacer" />
           {endYear !== null && (
             <span className="composer__span">
