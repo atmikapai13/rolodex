@@ -323,6 +323,50 @@ $$;
 revoke all on function public.save_morpheme_lookup(bigint, text) from public;
 grant execute on function public.save_morpheme_lookup(bigint, text) to anon;
 
+-- For the iPhone shortcut: add a word in one request. One you already have counts as another look-up
+-- instead. Returns the line the shortcut shows.
+create or replace function public.add_morpheme(p_word text, p_password text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  word text;
+  found_id bigint;
+begin
+  if public.check_password(p_password) is not true then
+    raise exception 'wrong_password';
+  end if;
+
+  -- a selection often brings spaces, quotes or a full stop with it
+  word := btrim(regexp_replace(coalesce(p_word, ''), '\s+', ' ', 'g'), ' .,;:!?"()[]“”‘’''');
+  -- a whole sentence or page left on the clipboard isn't a word
+  if word = '' or char_length(word) > 80 or array_length(string_to_array(word, ' '), 1) > 8 then
+    return 'Not saved: select or copy a word or short phrase';
+  end if;
+  -- "Curlicue" from the start of a sentence is saved as "curlicue"; "NASA" and "New York" stay
+  if substr(word, 2) = lower(substr(word, 2)) then
+    word := lower(word);
+  end if;
+
+  -- the word is what comes before any note of your own ("word: meaning")
+  select id into found_id from public.morphemes
+    where lower(btrim((regexp_split_to_array(body, '\s*[:—–]|\s-\s|\n'))[1])) = lower(word)
+    order by id limit 1;
+
+  if found_id is null then
+    insert into public.morphemes (body) values (word);
+    return 'Added ' || word;
+  end if;
+  update public.morphemes set lookups = lookups + 1, looked_at = now() where id = found_id;
+  return 'Looked up again: ' || word;
+end;
+$$;
+
+revoke all on function public.add_morpheme(text, text) from public;
+grant execute on function public.add_morpheme(text, text) to anon;
+
 -- ---------- phrases ----------
 create table if not exists public.phrases (
   id         bigint generated always as identity primary key,

@@ -20,6 +20,10 @@ The æ icon (bottom right) opens the morpheme page, for new vocabulary: each one
 looked up (Wiktionary data, no key needed) and saved with its definitions. It needs the `morphemes` table from
 `supabase/setup.sql`.
 
+To save words as you read on an iPhone, make a shortcut in the Shortcuts app that sends the selected or
+copied word to `add_morpheme` (in `supabase/setup.sql`) and then shows its definition. The page fills in the
+definition the next time it's open.
+
 The morpheme page also works with no internet, once a device has opened it online: the site and your
 list are kept on the device, and changes wait there until they can be uploaded.
 

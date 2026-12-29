@@ -56,11 +56,15 @@ export default function MorphemePage() {
   const [refused, setRefused] = useState(false) // the upload stopped on a wrong password
   const syncRef = useRef(null) // the latest `sync`, for the listeners below
   useEffect(() => onPendingChanges(setPending), [])
+  const fillInRef = useRef(null) // the latest `fillIn`, for loading and coming back
 
   useEffect(() => {
     listMorphemes()
       // keep anything saved while the list was still loading
-      .then((list) => setMorphemes((prev) => [...list, ...prev.filter((w) => !list.some((l) => l.id === w.id))]))
+      .then((list) => {
+        setMorphemes((prev) => [...list, ...prev.filter((w) => !list.some((l) => l.id === w.id))])
+        fillInRef.current?.(list)
+      })
       .catch((e) => {
         logError('loading morphemes failed', e)
         setError(e instanceof SaveError ? e.message : 'Could not load morphemes')
@@ -115,6 +119,45 @@ export default function MorphemePage() {
       setError(e instanceof SaveError ? e.message : 'Could not save the definition')
     }
   }
+
+  // words added by the iPhone shortcut arrive with no definition: look up the newest of those
+  const filled = useRef(new Set()) // ids already tried, so a word the dictionary lacks isn't asked for again and again
+  const fillIn = async (list) => {
+    const missing = list
+      .filter((w) => !w.details && typeof w.id === 'number' && termOf(w.body) && !filled.current.has(w.id))
+      .slice(-10)
+    missing.forEach((w) => filled.current.add(w.id))
+    for (const w of missing.reverse()) await lookUp(w.id, w.body, password)
+  }
+
+  // coming back to the page, show what was added elsewhere in the meantime
+  const morphemesRef = useRef(morphemes)
+  const refreshRef = useRef(null)
+  const refresh = async () => {
+    const before = morphemesRef.current
+    try {
+      const list = await listMorphemes()
+      // if something changed here while loading, keep what's on screen: the next return will catch up
+      if (morphemesRef.current !== before) return
+      setMorphemes(list.map((w) => {
+        const shown = before.find((b) => b.id === w.id && b.body === w.body)
+        return !w.details && shown?.details ? { ...w, details: shown.details, summary: w.summary ?? shown.summary } : w
+      }))
+      fillInRef.current?.(list)
+    } catch (e) {
+      logError('refreshing morphemes failed', e)
+    }
+  }
+  useEffect(() => {
+    morphemesRef.current = morphemes
+    refreshRef.current = refresh
+    fillInRef.current = fillIn
+  })
+  useEffect(() => {
+    const back = () => document.visibilityState === 'visible' && refreshRef.current?.()
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [])
 
   // upload what was changed offline, then look up the morphemes that were new
   const sync = async () => {
