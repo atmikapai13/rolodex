@@ -22,6 +22,6 @@
 /* stretched across the screen to reach the arrow, stopping short of the menu icon when level with it */
 .format-bar.is-floating:has(.format-bar__save) { right: calc(1.25rem - 10px); margin-right: 0; }
 .format-bar.is-floating.is-low:has(.format-bar__save) { right: 62px; }
-body:has(.phrases-page__new:focus-within) .format-bar.is-floating.is-low { right: calc(1.25rem - 10px); } /* no menu icon there */
+body:has(.phrases-page__writing:focus-within) .format-bar.is-floating.is-low { right: calc(1.25rem - 10px); } /* no menu icon there */
 /* the unfolded page icons take the whole row: they never share it */
 body:has(.view-toggle.is-open) .format-bar.is-floating { visibility: hidden; }

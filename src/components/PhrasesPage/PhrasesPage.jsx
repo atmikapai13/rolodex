@@ -14,17 +14,19 @@ import { useWaitingAdds, WaitingNote, WaitingStatus } from '../Waiting/Waiting'
 import '../YearPanel/YearPanel.css' // phrases look like the notes: .note, .note__date, .composer
 import './PhrasesPage.css'
 
-// on a phone, writing a new note takes over the screen (PhrasesPage.css), so it waits to be tapped
+// on a phone, the note being written takes over the screen (PhrasesPage.css),
+// a tap opens one, and a new one waits to be tapped
 const onPhone = () => window.matchMedia('(max-width: 700px)').matches
 
 // a text box as tall as its text, with its formatting buttons; Enter saves (or starts the next bullet
-// point, if you're in a list), Shift+Enter starts a new line
+// point, if you're in a list), Shift+Enter starts a new line. A phone has no Shift+Enter, so there
+// return always starts a new line, and the arrow or putting the keyboard away saves
 function Box({ ref, value, onChange, onEnter, onEscape, ...rest }) {
   const own = useRef(null)
   const area = ref ?? own
   useLayoutEffect(() => {
     const el = area.current
-    const scroller = el.closest(onPhone() ? '.phrases-page__new, .phrases-page' : '.phrases-page')
+    const scroller = el.closest(onPhone() ? '.phrases-page__writing, .phrases-page' : '.phrases-page')
     const top = scroller.scrollTop
     el.style.height = 'auto' // to measure it; the page would jump up as it shrank, so its place is put back
     el.style.height = `${el.scrollHeight}px`
@@ -39,14 +41,14 @@ function Box({ ref, value, onChange, onEnter, onEscape, ...rest }) {
       <textarea
         ref={area}
         rows={1}
-        enterKeyHint="done"
+        enterKeyHint={onPhone() ? 'enter' : 'done'}
         value={value}
         onChange={(e) => typed(e, onChange)}
         onKeyDown={(e) => {
           if (formatShortcut(e, onChange)) return
           if (e.key === 'Escape') return onEscape?.()
           if (continueBullets(e, onChange)) return
-          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || onPhone()) return
           e.preventDefault()
           onEnter()
         }}
@@ -60,7 +62,8 @@ function Box({ ref, value, onChange, onEnter, onEscape, ...rest }) {
 // The Notes page, which the quotation-mark icon opens (#/notes): a blank sheet of phrases, the oldest at the top,
 // each with the day it was added. It opens at the bottom, where a flashing cursor waits for the next one.
 // Double-click a phrase to change it in place: Enter saves (an emptied one is deleted), Escape or clicking
-// away leaves it as it was.
+// away leaves it as it was. On a phone one tap opens it, putting the keyboard away saves it (a new one too), and
+// the bin at the top deletes it.
 function Sheet({ onLock }) {
   const [phrases, setPhrases] = useState([])
   const [text, setText] = useState('')
@@ -72,6 +75,8 @@ function Sheet({ onLock }) {
   const pageRef = useRef(null)
   const areaRef = useRef(null)
   const passwordRef = useRef(null)
+  const adding = useRef(false) // so that leaving the box while it saves doesn't add it twice
+  const [sure, setSure] = useState(false) // the open note's delete has been pressed once
   const waiting = useWaitingAdds().filter((a) => a.kind === 'phrase') // written offline, not uploaded yet
   const [missing, setMissing] = useState(false) // no connection, so the saved ones couldn't be loaded
   const toBottom = useRef(false) // the list just loaded or grew: go to its end
@@ -135,6 +140,7 @@ function Sheet({ onLock }) {
   useLayoutEffect(() => {
     if (editingId === undefined) return
     editRef.current?.querySelector('textarea')?.focus({ preventScroll: true }) // autoFocus would jump there
+    if (onPhone()) return // it has the screen to itself
     const frame = requestAnimationFrame(() => glideIntoView(editRef.current))
     return () => cancelAnimationFrame(frame)
   }, [editingId])
@@ -174,10 +180,14 @@ function Sheet({ onLock }) {
 
   const add = async () => {
     const body = text.trim()
-    if (!body || !(await save(null, body))) return
-    setText((now) => (now.startsWith(text) ? now.slice(text.length).trimStart() : now)) // keep only what was typed while it was saving
-    if (onPhone()) areaRef.current?.blur() // back to the list, to see it there
-    else areaRef.current?.focus()
+    if (!body || adding.current) return
+    adding.current = true
+    if (await save(null, body)) {
+      setText((now) => (now.startsWith(text) ? now.slice(text.length).trimStart() : now)) // keep only what was typed while it was saving
+      if (onPhone()) areaRef.current?.blur() // back to the list, to see it there
+      else areaRef.current?.focus()
+    }
+    adding.current = false
   }
 
   const finishEdit = async () => {
@@ -187,8 +197,27 @@ function Sheet({ onLock }) {
 
   const startEdit = (phrase) => (e) => {
     if (e.target.closest('a, .yt-embed')) return // links work as usual
+    setSure(false)
     setEditing({ id: phrase.id, value: indentBullets(phrase.body) })
   }
+
+  // deleting can't be undone, so it takes a second press
+  const remove = async () => {
+    if (!sure) return setSure(true)
+    if (await save(editing.id, '')) setEditing(null)
+  }
+
+  const tapEdit = (phrase) => (e) => onPhone() && !e.target.closest('.fold') && startEdit(phrase)(e) // a folded title still unfolds
+
+  // clicked away: the change is dropped, except on a phone, where this is how you leave. Emptying a note
+  // there doesn't delete it: the bin does.
+  const leaveEdit = () => {
+    if (onPhone() && editing.value.trim()) finishEdit()
+    else setEditing(null)
+  }
+
+  // a tap on the blank part of the writing screen keeps the keyboard up
+  const keepKeyboard = (e) => e.target === e.currentTarget && e.preventDefault()
 
   const passwordBox = (action) => (
     <input
@@ -220,13 +249,26 @@ function Sheet({ onLock }) {
             <div
               key={p.id}
               ref={editRef}
-              className="composer"
-              onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && !busy && setEditing(null)}
+              className="composer phrases-page__writing"
+              onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && !busy && leaveEdit()}
+              onMouseDown={keepKeyboard}
             >
               {p.created_at && <AddedDate at={p.created_at} after={phrases[i - 1]?.created_at} />}
+              <button
+                type="button"
+                className={`phrases-page__delete${sure ? ' is-sure' : ''}`}
+                aria-label={sure ? 'Press again to delete' : 'Delete note'}
+                disabled={busy}
+                onMouseDown={(e) => e.preventDefault()} // the box keeps its cursor
+                onClick={remove}
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+                </svg>
+              </button>
               <Box
-                aria-label="Edit note (empty it to delete)"
-                placeholder="Enter to delete"
+                aria-label="Edit note"
+                placeholder={onPhone() ? '' : 'Enter to delete'}
                 value={editing.value}
                 onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
                 onChange={(next) => setEditing((was) => was && { ...was, value: typeof next === 'function' ? next(was.value) : next })}
@@ -236,7 +278,7 @@ function Sheet({ onLock }) {
               {needsPassword && passwordBox(finishEdit)}
             </div>
           ) : (
-            <div key={p.id} className="note is-editable" title="Double-click to edit" onDoubleClick={startEdit(p)}>
+            <div key={p.id} className="note is-editable" title="Double-click to edit" onClick={tapEdit(p)} onDoubleClick={startEdit(p)}>
               {p.created_at && <AddedDate at={p.created_at} after={phrases[i - 1]?.created_at} />}
               <p><FoldedText text={p.body} /></p>
             </div>
@@ -244,9 +286,9 @@ function Sheet({ onLock }) {
         )}
         {waiting.map((a, i) => <WaitingNote key={a.key} add={a} after={waiting[i - 1]?.at ?? phrases.at(-1)?.created_at} />)}
         <div
-          className="composer phrases-page__new"
-          // a tap on the blank part of the writing screen keeps the keyboard up
-          onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
+          className="composer phrases-page__new phrases-page__writing"
+          onMouseDown={keepKeyboard}
+          onBlur={(e) => onPhone() && !e.currentTarget.contains(e.relatedTarget) && !busy && add()}
         >
           <AddedDate at={new Date().toISOString()} after={waiting.at(-1)?.at ?? phrases.at(-1)?.created_at} />
           <div className="phrases-page__box">

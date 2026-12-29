@@ -20,6 +20,7 @@
 .phrases-page .composer__password { margin-top: 0.5rem; }
 .phrases-page .composer textarea::placeholder { color: #c4c8cf; }
 .phrases-page__error { margin: 0; }
+.phrases-page__delete { display: none; } /* phones only: elsewhere, empty the note and press Enter */
 
 .phrases-page__box { position: relative; }
 .phrases-page__caret { position: absolute; top: 0.2rem; left: 0; width: 1px; height: 1.3rem; background: #ff9f0a; pointer-events: none; animation: phrases-blink 1.1s step-end infinite; }
@@ -39,10 +40,10 @@
   .phrases-page { padding-left: 1.25rem; padding-right: 1.25rem; }
 }
 
-/* phone: a new note being written is the whole screen. Saving it, or putting the keyboard away, brings
-   the list back (what's typed stays at its foot) */
+/* phone: the note being written, new or opened, is the whole screen. Saving it, or putting the keyboard
+   away, brings the list back */
 @media (max-width: 700px) {
-  .phrases-page__new:focus-within {
+  .phrases-page__writing:focus-within {
     position: fixed;
     inset: 0;
     z-index: 1;
@@ -52,5 +53,7 @@
     padding: calc(3rem + env(safe-area-inset-top)) 1.25rem calc(5rem + var(--keyboard, 0px));
     background: #f9fafb;
   }
-  body:has(.phrases-page__new:focus-within) .view-toggle { visibility: hidden; }
+  body:has(.phrases-page__writing:focus-within) .view-toggle { visibility: hidden; }
+  .phrases-page__writing:focus-within .phrases-page__delete { position: absolute; top: calc(0.75rem + env(safe-area-inset-top)); right: 0.75rem; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: #dc2626; touch-action: manipulation; }
+  .phrases-page__writing:focus-within .phrases-page__delete.is-sure { background: #dc2626; color: #fff; }
 }
