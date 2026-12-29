@@ -436,6 +436,30 @@ $$;
 revoke all on function public.save_phrase(bigint, text, text, timestamptz) from public;
 grant execute on function public.save_phrase(bigint, text, text, timestamptz) to anon;
 
+-- For the iPhone shortcut: add a note in one request. Returns the line the shortcut shows.
+create or replace function public.add_phrase(p_body text, p_password text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  note text := btrim(coalesce(p_body, ''), E' \t\r\n');
+begin
+  if public.check_password(p_password) is not true then
+    raise exception 'wrong_password';
+  end if;
+  if note = '' or char_length(note) > 20000 then
+    return 'Not saved: copy some text first (up to 20,000 characters)';
+  end if;
+  insert into public.phrases (body) values (note);
+  return 'Saved to notes';
+end;
+$$;
+
+revoke all on function public.add_phrase(text, text) from public;
+grant execute on function public.add_phrase(text, text) to anon;
+
 -- ---------- photo storage ----------
 -- Public bucket: anyone with a photo's link can view it. Uploads only happen through the
 -- add-entry Edge Function (after it checks the password), never directly from the browser.

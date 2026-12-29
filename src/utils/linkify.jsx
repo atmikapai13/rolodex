@@ -123,9 +123,17 @@ export const inline = (text) => styled(stripMapTag(text).replace(MD_LINK_RE, '$1
 export const stripMarks = (text) =>
   stripMapTag(text).replace(MD_LINK_RE, '$1').replace(/\*{1,3}([^*\n]+)\*{1,3}/g, '$1')
 
-// Cmd/Ctrl+B and Cmd/Ctrl+I in a note's text box, and Cmd/Ctrl+K for links.
+// Cmd/Ctrl+B and Cmd/Ctrl+I in a note's text box, Cmd/Ctrl+K for links, and Tab / Shift+Tab to indent a
+// bullet point and back (anywhere else Tab moves on, as usual).
 // Returns true when the key was a shortcut (the caller then does nothing more with it).
 export function formatShortcut(e, setValue) {
+  if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    const { value, selectionStart: at } = e.target
+    if (!BULLET_RE.test(value.slice(value.lastIndexOf('\n', at - 1) + 1).split('\n', 1)[0])) return false
+    e.preventDefault()
+    shiftBullets(e.target, setValue, e.shiftKey ? -1 : 1)
+    return true
+  }
   if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return false
   const k = e.key.toLowerCase()
   if (k === 'k') return linkShortcut(e, setValue)
@@ -194,6 +202,28 @@ export function toggleBullets(el, setValue) {
   const next = value.slice(0, start) + block + value.slice(end)
   const grown = next.length - value.length
   if (a === b) put(el, setValue, next, Math.max(start, a + grown))
+  else put(el, setValue, next, start, start + block.length)
+}
+
+// Move the selected bullet points one level in (by = 1) or out (by = -1). There are three levels, and the
+// first line of a note stays put: it has no point above to sit within.
+const STEP = 4 // spaces per level (linkify reads them back)
+export function shiftBullets(el, setValue, by) {
+  const { selectionStart: a, selectionEnd: b, value } = el
+  const start = value.lastIndexOf('\n', a - 1) + 1
+  const newline = value.indexOf('\n', b)
+  const end = newline === -1 ? value.length : newline
+  const lines = value.slice(start, end).split('\n')
+  const moved = lines.map((l, i) => {
+    const spaces = l.match(BULLET_RE)?.[1].length
+    if (spaces === undefined || (start === 0 && i === 0)) return l
+    const to = Math.min(INDENT.length + 2 * STEP, Math.max(INDENT.length, spaces + by * STEP))
+    return ' '.repeat(to) + l.slice(spaces)
+  })
+  const block = moved.join('\n')
+  const next = value.slice(0, start) + block + value.slice(end)
+  if (next === value) return
+  if (a === b) put(el, setValue, next, Math.max(start, a + next.length - value.length))
   else put(el, setValue, next, start, start + block.length)
 }
 

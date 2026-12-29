@@ -32,6 +32,9 @@ was added. It needs the `phrases` table from `supabase/setup.sql`.
 It is private: the database gives the notes out only for the password, which the browser then remembers. The
 weekly backup leaves them out, because this repo is public.
 
+To save a note from an iPhone, make a shortcut that sends the clipboard to `add_phrase` (in `supabase/setup.sql`)
+as `p_body`, with your password as `p_password`.
+
 New rolodex entries and notes can also be added with no internet: they wait on the device, shown in grey, and
 upload by themselves the next time the site is open with a connection. Changing saved ones needs internet.
 

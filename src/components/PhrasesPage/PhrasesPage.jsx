@@ -5,35 +5,37 @@ import { listPhrases, savePhrase } from '../../services/phrases'
 import { onUploaded, uploadAdds } from '../../services/uploads'
 import AddedDate from '../AddedDate/AddedDate'
 import { continueBullets, formatShortcut, indentBullets, typed } from '../../utils/linkify'
-import { glideIntoView } from '../../utils/glide'
 import { logError } from '../../utils/log'
 import { whenBack } from '../../utils/whenBack'
-import FoldedText from '../FoldedText/FoldedText'
+import FoldedText, { hasFold } from '../FoldedText/FoldedText'
 import FormatBar from '../FormatBar/FormatBar'
 import { useWaitingAdds, WaitingNote, WaitingStatus } from '../Waiting/Waiting'
 import '../YearPanel/YearPanel.css' // phrases look like the notes: .note, .note__date, .composer
 import './PhrasesPage.css'
 
-// on a phone, the note being written takes over the screen (PhrasesPage.css),
-// a tap opens one, and a new one waits to be tapped
+// the note being written takes over the screen (PhrasesPage.css)
 const onPhone = () => window.matchMedia('(max-width: 700px)').matches
 
-// a text box as tall as its text, with its formatting buttons; Enter saves (or starts the next bullet
-// point, if you're in a list), Shift+Enter starts a new line. A phone has no Shift+Enter, so there
-// return always starts a new line, and the arrow or putting the keyboard away saves
-function Box({ ref, value, onChange, onEnter, onEscape, ...rest }) {
+// a text box as tall as its text, with its formatting buttons. Return starts a new line (or the next bullet
+// point, if you're in a list). The arrow, Cmd/Ctrl+Enter or leaving the box saves: Escape on a keyboard,
+// putting the keyboard away on a phone
+function Box({ ref, value, onChange, onSave, ...rest }) {
   const own = useRef(null)
   const area = ref ?? own
   useLayoutEffect(() => {
     const el = area.current
-    const scroller = el.closest(onPhone() ? '.phrases-page__writing, .phrases-page' : '.phrases-page')
+    const scroller = el.closest('.phrases-page__writing, .phrases-page')
     const top = scroller.scrollTop
-    el.style.height = 'auto' // to measure it; the page would jump up as it shrank, so its place is put back
+    // to measure it, it has to shrink to one line. A margin holds its place meanwhile, so the page never gets
+    // shorter, which would send it back to the top
+    el.style.marginBottom = `${el.offsetHeight}px`
+    el.style.height = 'auto'
     el.style.height = `${el.scrollHeight}px`
+    el.style.marginBottom = ''
     scroller.scrollTop = top
     // writing at the end, the page follows (on a phone FormatBar sees to that)
     if (onPhone() || document.activeElement !== el || el.selectionEnd < el.value.length) return
-    const under = el.getBoundingClientRect().bottom + 48 - scroller.getBoundingClientRect().bottom // 48: the buttons
+    const under = el.getBoundingClientRect().bottom + 72 - scroller.getBoundingClientRect().bottom // 72: the buttons
     if (under > 0) scroller.scrollBy(0, under)
   }, [area, value])
   return (
@@ -41,29 +43,32 @@ function Box({ ref, value, onChange, onEnter, onEscape, ...rest }) {
       <textarea
         ref={area}
         rows={1}
-        enterKeyHint={onPhone() ? 'enter' : 'done'}
+        enterKeyHint="enter"
         value={value}
         onChange={(e) => typed(e, onChange)}
         onKeyDown={(e) => {
           if (formatShortcut(e, onChange)) return
-          if (e.key === 'Escape') return onEscape?.()
+          if (e.key === 'Escape') return e.target.blur() // which saves, like any way of leaving
           if (continueBullets(e, onChange)) return
-          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || onPhone()) return
+          if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return
           e.preventDefault()
-          onEnter()
+          onSave()
         }}
         {...rest}
       />
-      <FormatBar areaRef={area} value={value} setValue={onChange} onSave={onEnter} />
+      <FormatBar areaRef={area} value={value} setValue={onChange} onSave={onSave} />
     </>
   )
 }
 
+const LENGTHS = [['all', 'All'], ['short', 'Short'], ['long', 'Long']]
+
 // The Notes page, which the quotation-mark icon opens (#/notes): a blank sheet of phrases, the oldest at the top,
-// each with the day it was added. It opens at the bottom, where a flashing cursor waits for the next one.
-// Double-click a phrase to change it in place: Enter saves (an emptied one is deleted), Escape or clicking
-// away leaves it as it was. On a phone one tap opens it, putting the keyboard away saves it (a new one too), and
-// the bin at the top deletes it.
+// each with the day it was added. It opens at the bottom, where a flashing cursor waits for the next one:
+// click it (or the blank page) to write.
+// Double-click a phrase to change it (one tap on a phone). The note being written, new or old, is the whole
+// screen, and leaving it saves it. Emptying one doesn't delete it: the bin at the top does. The switch at the
+// top shows all of them, only the short ones (quick reads) or only the long ones (those with a +).
 function Sheet({ onLock }) {
   const [phrases, setPhrases] = useState([])
   const [text, setText] = useState('')
@@ -80,6 +85,10 @@ function Sheet({ onLock }) {
   const waiting = useWaitingAdds().filter((a) => a.kind === 'phrase') // written offline, not uploaded yet
   const [missing, setMissing] = useState(false) // no connection, so the saved ones couldn't be loaded
   const toBottom = useRef(false) // the list just loaded or grew: go to its end
+  const [length, setLength] = useState('all') // which notes show: all, short or long
+  const fits = (body) => length === 'all' || hasFold(body) === (length === 'long')
+  const shown = phrases.filter((p) => editing?.id === p.id || fits(p.body)) // the open one stays while you change it
+  const queued = waiting.filter((a) => fits(a.body))
 
   useEffect(() => {
     let stop = null // set while trying again
@@ -109,8 +118,23 @@ function Sheet({ onLock }) {
         setError(e instanceof SaveError ? e.message : 'Could not load notes')
       })
     load()
+    // back from another app: a note may have been added meanwhile (the iPhone shortcut)
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      listPhrases(savedPassword())
+        .then((list) => {
+          if (left) return
+          setPhrases((prev) => {
+            if (list.some((l) => !prev.some((p) => p.id === l.id))) toBottom.current = true
+            return list
+          })
+        })
+        .catch((e) => logError('refreshing phrases failed', e)) // what's showing stays
+    }
+    document.addEventListener('visibilitychange', refresh)
     return () => {
       left = true
+      document.removeEventListener('visibilitychange', refresh)
       stop?.()
     }
   }, [onLock])
@@ -132,17 +156,14 @@ function Sheet({ onLock }) {
     if (!toBottom.current) return
     toBottom.current = false
     pageRef.current.scrollTop = pageRef.current.scrollHeight
-  }, [phrases, waiting.length])
+  }, [phrases, waiting.length, length])
 
-  // a phrase opened for editing glides into full view (once its box and buttons are drawn)
+  // a phrase opened for editing gets the cursor
   const editRef = useRef(null)
   const editingId = editing?.id
   useLayoutEffect(() => {
     if (editingId === undefined) return
     editRef.current?.querySelector('textarea')?.focus({ preventScroll: true }) // autoFocus would jump there
-    if (onPhone()) return // it has the screen to itself
-    const frame = requestAnimationFrame(() => glideIntoView(editRef.current))
-    return () => cancelAnimationFrame(frame)
   }, [editingId])
 
   // Returns true once saved.
@@ -159,6 +180,7 @@ function Sheet({ onLock }) {
       if (isRemote) savePassword(password)
       setNeedsPassword(false)
       toBottom.current = id === null
+      if (id === null && !fits(body)) setLength('all') // or the new note would seem to vanish
       if (saved.waiting) return true // shown from the queue instead
       setPhrases((prev) =>
         id === null ? [...prev, saved] : body ? prev.map((p) => (p.id === id ? saved : p)) : prev.filter((p) => p.id !== id),
@@ -184,8 +206,7 @@ function Sheet({ onLock }) {
     adding.current = true
     if (await save(null, body)) {
       setText((now) => (now.startsWith(text) ? now.slice(text.length).trimStart() : now)) // keep only what was typed while it was saving
-      if (onPhone()) areaRef.current?.blur() // back to the list, to see it there
-      else areaRef.current?.focus()
+      areaRef.current?.blur() // back to the list, to see it there
     }
     adding.current = false
   }
@@ -209,15 +230,18 @@ function Sheet({ onLock }) {
 
   const tapEdit = (phrase) => (e) => onPhone() && !e.target.closest('.fold') && startEdit(phrase)(e) // a folded title still unfolds
 
-  // clicked away: the change is dropped, except on a phone, where this is how you leave. Emptying a note
-  // there doesn't delete it: the bin does.
+  // leaving the open note saves it (an emptied one stays as it was)
   const leaveEdit = () => {
-    if (onPhone() && editing.value.trim()) finishEdit()
+    if (editing.value.trim()) finishEdit()
     else setEditing(null)
   }
 
-  // a tap on the blank part of the writing screen keeps the keyboard up
-  const keepKeyboard = (e) => e.target === e.currentTarget && e.preventDefault()
+  // has the writing screen been left? Not by switching to another window: the box keeps the cursor then
+  const left = (e) => !e.currentTarget.contains(e.relatedTarget) && document.activeElement !== e.target && !busy
+
+  // a click or tap on a blank part of the writing screen keeps the cursor (and keyboard) there. The very
+  // right edge is the scrollbar's, which has to be left alone to be dragged
+  const keepCursor = (e) => !e.target.closest('textarea, input, button, .format-bar') && e.clientX < window.innerWidth - 16 && e.preventDefault()
 
   const passwordBox = (action) => (
     <input
@@ -243,17 +267,33 @@ function Sheet({ onLock }) {
         areaRef.current?.focus()
       }}
     >
+      <div className="phrases-page__lengths" role="group" aria-label="Which notes to show">
+        {LENGTHS.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={length === key}
+            onClick={() => {
+              if (length === key) return
+              toBottom.current = true
+              setLength(key)
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="phrases-page__sheet">
-        {phrases.map((p, i) =>
+        {shown.map((p, i) =>
           editing?.id === p.id ? (
             <div
               key={p.id}
               ref={editRef}
               className="composer phrases-page__writing"
-              onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && !busy && leaveEdit()}
-              onMouseDown={keepKeyboard}
+              onBlur={(e) => left(e) && leaveEdit()}
+              onMouseDown={keepCursor}
             >
-              {p.created_at && <AddedDate at={p.created_at} after={phrases[i - 1]?.created_at} />}
+              {p.created_at && <AddedDate at={p.created_at} after={shown[i - 1]?.created_at} />}
               <button
                 type="button"
                 className={`phrases-page__delete${sure ? ' is-sure' : ''}`}
@@ -268,31 +308,29 @@ function Sheet({ onLock }) {
               </button>
               <Box
                 aria-label="Edit note"
-                placeholder={onPhone() ? '' : 'Enter to delete'}
                 value={editing.value}
                 onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
                 onChange={(next) => setEditing((was) => was && { ...was, value: typeof next === 'function' ? next(was.value) : next })}
-                onEnter={finishEdit}
-                onEscape={() => setEditing(null)}
+                onSave={finishEdit}
               />
               {needsPassword && passwordBox(finishEdit)}
             </div>
           ) : (
             <div key={p.id} className="note is-editable" title="Double-click to edit" onClick={tapEdit(p)} onDoubleClick={startEdit(p)}>
-              {p.created_at && <AddedDate at={p.created_at} after={phrases[i - 1]?.created_at} />}
+              {p.created_at && <AddedDate at={p.created_at} after={shown[i - 1]?.created_at} />}
               <p><FoldedText text={p.body} /></p>
             </div>
           ),
         )}
-        {waiting.map((a, i) => <WaitingNote key={a.key} add={a} after={waiting[i - 1]?.at ?? phrases.at(-1)?.created_at} />)}
+        {queued.map((a, i) => <WaitingNote key={a.key} add={a} after={queued[i - 1]?.at ?? shown.at(-1)?.created_at} />)}
         <div
           className="composer phrases-page__new phrases-page__writing"
-          onMouseDown={keepKeyboard}
-          onBlur={(e) => onPhone() && !e.currentTarget.contains(e.relatedTarget) && !busy && add()}
+          onMouseDown={keepCursor}
+          onBlur={(e) => left(e) && add()}
         >
-          <AddedDate at={new Date().toISOString()} after={waiting.at(-1)?.at ?? phrases.at(-1)?.created_at} />
+          <AddedDate at={new Date().toISOString()} after={queued.at(-1)?.at ?? shown.at(-1)?.created_at} />
           <div className="phrases-page__box">
-            <Box ref={areaRef} autoFocus={!onPhone()} aria-label="New note" placeholder=" " value={text} onChange={setText} onEnter={add} />
+            <Box ref={areaRef} aria-label="New note" placeholder=" " value={text} onChange={setText} onSave={add} />
             {/* stands in for the real cursor while you aren't typing anywhere */}
             {!editing && <span className="phrases-page__caret" aria-hidden="true" />}
           </div>

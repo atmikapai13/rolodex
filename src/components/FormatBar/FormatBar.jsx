@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { glideIntoView } from '../../utils/glide'
-import { toggleBullets, toggleMark } from '../../utils/linkify'
+import { shiftBullets, toggleBullets, toggleMark } from '../../utils/linkify'
 import './FormatBar.css'
 
 const phones = window.matchMedia('(max-width: 700px)')
@@ -10,7 +10,7 @@ const subscribePhone = (fn) => {
   return () => phones.removeEventListener('change', fn)
 }
 
-// Bold, italic and bullet-point buttons for the text box in `areaRef`, shown while you're writing in
+// Bold, italic, bullet-point, outdent and indent buttons for the text box in `areaRef`, shown while you're writing in
 // it. On a phone they float just above the keyboard; otherwise they sit where this is placed.
 // `onSave` adds a save button, for boxes that have none of their own.
 export default function FormatBar({ areaRef, value, setValue, onSave }) {
@@ -88,6 +88,8 @@ export default function FormatBar({ areaRef, value, setValue, onSave }) {
       {button('Bold', <path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z" strokeWidth="2.4" />, () => toggleMark(areaRef.current, setValue, '**'))}
       {button('Italic', <path d="M10 5h7M7 19h7M14 5l-4 14" />, () => toggleMark(areaRef.current, setValue, '*'))}
       {button('Bullet points', <path d="M10 6h10M10 12h10M10 18h10M4.5 6h.01M4.5 12h.01M4.5 18h.01" />, () => toggleBullets(areaRef.current, setValue))}
+      {button('Outdent', <path d="M11 6h9M11 12h9M11 18h9M7 8l-4 4 4 4" />, () => shiftBullets(areaRef.current, setValue, -1))}
+      {button('Indent', <path d="M11 6h9M11 12h9M11 18h9M3 8l4 4-4 4" />, () => shiftBullets(areaRef.current, setValue, 1))}
       {onSave && value.trim() && button('Save', <path d="M12 19V5M6 11l6-6 6 6" />, onSave, 'format-bar__save')}
     </div>
   )

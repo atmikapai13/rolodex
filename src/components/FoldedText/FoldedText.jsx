@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { glideToRead } from '../../utils/glide'
 import { linkify } from '../../utils/linkify'
 import './FoldedText.css'
 
@@ -15,14 +16,26 @@ function partsOf(text) {
   return parts.filter((p) => p.title || p.lines.length)
 }
 
+const folds = ({ title, lines }) => Boolean(title) && isLong(lines)
+
+// is any of it folded away (does it get a +)? The Notes page counts those as long.
+export const hasFold = (text) => partsOf(text).some(folds)
+
 function Fold({ title, children }) {
   const [open, setOpen] = useState(false)
+  const titleRef = useRef(null)
+  const clicked = useRef(false) // nothing moves until it has been
+  useEffect(() => {
+    if (clicked.current) glideToRead(titleRef.current.closest('.note'))
+  }, [open])
   return (
     <>
       <span
+        ref={titleRef}
         className="fold"
         onClick={(e) => {
           if (e.target.closest('a') || window.getSelection()?.toString()) return
+          clicked.current = true
           setOpen(!open)
         }}
       >
@@ -43,7 +56,7 @@ export default function FoldedText({ text }) {
   return parts.map(({ title, lines }, i) => {
     // the title is a block of its own, which swallows one line break before it
     const body = lines.join('\n') + (lines.at(-1) === '' && i < parts.length - 1 ? '\n' : '')
-    if (title && isLong(lines)) return <Fold key={i} title={title}>{linkify(body)}</Fold>
+    if (folds({ title, lines })) return <Fold key={i} title={title}>{linkify(body)}</Fold>
     return (
       <span key={i} className="fold__plain">
         {linkify(title === null ? body : [title, ...(lines.length ? [body] : [])].join('\n'))}

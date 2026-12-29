@@ -7,17 +7,21 @@
 }
 .format-bar button svg { width: 16px; height: 16px; }
 .format-bar button:hover { color: #6b7280; }
-.format-bar button.format-bar__save { color: #111827; }
+.format-bar button.format-bar__save { border-radius: 50%; background: #111827; color: #fff; } /* a filled circle: the one that finishes */
+.format-bar button.format-bar__save:hover { background: #374151; }
 
 /* with a save button, the bar takes the whole line and the arrow sits at its right end, in line with the text */
-.format-bar:has(.format-bar__save) { display: flex; margin-right: -8px; }
+.format-bar:has(.format-bar__save) { display: flex; margin-right: 0; }
 .format-bar .format-bar__save { margin-left: auto; }
 
 /* phone: floating above the keyboard, the text underneath fading into the page colour behind it */
 .format-bar.is-floating { position: fixed; left: calc(1.25rem - 15px); margin-left: 0; z-index: 70; padding: 2px; border-radius: 12px; background: #f9fafb; box-shadow: 0 0 14px 10px #f9fafb; }
 .format-bar.is-floating button { width: 36px; height: 36px; color: #aeb3bc; touch-action: manipulation; }
-.format-bar.is-floating button.format-bar__save { color: #111827; }
+/* the colour again, to beat the line above */
+.format-bar.is-floating button.format-bar__save { color: #fff; }
 .format-bar.is-floating button svg { width: 20px; height: 20px; }
+/* above a keyboard, nothing shows underneath: Safari can leave a strip between the two (where its address pill is) */
+.format-bar.is-floating:not(.is-low)::after { content: ''; position: absolute; top: 100%; left: -100vw; right: -100vw; height: 100vh; background: #f9fafb; }
 .format-bar.is-low { margin-top: calc(-1 * env(safe-area-inset-bottom)); }
 /* stretched across the screen to reach the arrow, stopping short of the menu icon when level with it */
 .format-bar.is-floating:has(.format-bar__save) { right: calc(1.25rem - 10px); margin-right: 0; }
