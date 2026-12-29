@@ -43,6 +43,7 @@ function Box({ ref, value, onChange, onSave, ...rest }) {
       <textarea
         ref={area}
         rows={1}
+        autoComplete="off" // or an iPhone offers to fill in contact details and dates
         enterKeyHint="enter"
         value={value}
         onChange={(e) => typed(e, onChange)}

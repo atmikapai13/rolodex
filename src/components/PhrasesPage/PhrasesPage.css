@@ -11,7 +11,7 @@
 }
 
 /* All · Short · Long, staying at the top while the notes scroll under it */
-.phrases-page__lengths { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: center; gap: 0.5rem; padding: calc(0.5rem + env(safe-area-inset-top)) 0 0.4rem; background: #f9fafb; cursor: default; }
+.phrases-page__lengths { position: fixed; z-index: 1; top: 0; left: 0; right: 0; display: flex; justify-content: center; gap: 0.5rem; padding: calc(0.5rem + env(safe-area-inset-top)) 0 0.4rem; background: #f9fafb; cursor: default; }
 .phrases-page__lengths button { padding: 0.2rem 0.7rem; border: 0; background: none; color: #aeb3bc; font: inherit; font-size: 0.85rem; cursor: pointer; touch-action: manipulation; }
 .phrases-page__lengths button[aria-pressed='true'] { color: #111827; }
 
@@ -49,7 +49,7 @@
 .phrases-page__writing:focus-within {
   position: fixed;
   inset: 0;
-  z-index: 1;
+  z-index: 2; /* over the switch */
   display: block;
   overflow-y: auto;
   overscroll-behavior: contain;
